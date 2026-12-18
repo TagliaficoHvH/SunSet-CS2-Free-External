@@ -12,6 +12,8 @@ No accounts, no servers, no telemetry.
 
 You only need two things in the same folder:
 
+Download from Releases
+
 ```
 SunSetLoader.exe
 payload/
