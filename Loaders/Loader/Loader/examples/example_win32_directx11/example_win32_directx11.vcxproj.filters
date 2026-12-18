@@ -1,0 +1,642 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Entry &amp; Resources">
+      <UniqueIdentifier>{e3fe5df4-7fe2-4625-8b7b-dfbc2f92bc64}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ImGui">
+      <UniqueIdentifier>{bf20d6d0-77fe-429b-b4a9-070b3ca3b423}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ImGui\Backends">
+      <UniqueIdentifier>{31d954de-098a-4fb7-b1f0-780ccef5397f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ImGui\Core">
+      <UniqueIdentifier>{c6c33361-334d-41f0-a3ae-32271a5dc092}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ImGui\Misc">
+      <UniqueIdentifier>{b926470a-e1f5-4a71-abfc-b9c6031116f2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network &amp; API">
+      <UniqueIdentifier>{c15e56e7-c775-44e1-a515-4511f057985f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network &amp; API\Auth &amp; Session">
+      <UniqueIdentifier>{cc5b059e-b62c-450e-8623-5da51640cfc6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network &amp; API\Crypto">
+      <UniqueIdentifier>{ab551dd2-c15a-49c8-90d6-0964ab4fcdfe}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network &amp; API\Endpoints">
+      <UniqueIdentifier>{7041d79a-af24-4a16-9ce4-3df29d1ac63e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network &amp; API\Helpers">
+      <UniqueIdentifier>{c5660fc2-daff-444a-bf8e-bd9ef5aae349}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network &amp; API\HTTP">
+      <UniqueIdentifier>{c9223206-c7b2-434b-804b-816fc1faa34b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Network &amp; API\Updates &amp; Stats">
+      <UniqueIdentifier>{d8ae5609-4795-46f2-8f2e-b7a13f8542f7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection">
+      <UniqueIdentifier>{aab45585-aadf-40f7-b6b8-4f7c92deed40}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection\AntiDebug">
+      <UniqueIdentifier>{20daff48-9e6b-43c3-a8c1-b50b6beefced}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection\AntiSandbox">
+      <UniqueIdentifier>{a9490306-e1a4-49a3-96d1-c20064c84610}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection\HardwareId">
+      <UniqueIdentifier>{c3ee7026-d879-4ba0-aaab-a72b6c0a4c35}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection\MutualWatchdog">
+      <UniqueIdentifier>{2aece12c-d4c3-4863-bec7-83569b4f8741}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection\Obfuscation">
+      <UniqueIdentifier>{26f587f9-585b-4171-a1ef-4338898feec9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection\Permissions">
+      <UniqueIdentifier>{1ce68649-c2bf-494b-be71-5cefc3e56c42}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Protection\VMProtect">
+      <UniqueIdentifier>{cb121f76-8ad8-442d-bb1a-1de745c664da}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI">
+      <UniqueIdentifier>{0fe3d23a-252d-484f-97b4-0dae885b79fd}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Animations">
+      <UniqueIdentifier>{9bf49aed-55fb-4381-88aa-ad4fa145b590}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Fonts &amp; Icons">
+      <UniqueIdentifier>{b3978e45-be88-4d89-bc98-6a81a141de12}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Menu &amp; Tabs">
+      <UniqueIdentifier>{71ac0f8b-23ee-45c2-9817-0217cfdb8516}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Rendering">
+      <UniqueIdentifier>{a4bed5e9-17dd-435c-8025-81a0a3dd6133}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Widgets">
+      <UniqueIdentifier>{4318bf09-7b85-4f93-ad9c-2399c39fee4e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Utilities &amp; Math">
+      <UniqueIdentifier>{49d46c08-991a-47ff-94cb-348443efef54}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Utilities &amp; Math\Common">
+      <UniqueIdentifier>{66c2e172-955f-4b91-9039-39df657980ec}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Utilities &amp; Math\Dynamic Size">
+      <UniqueIdentifier>{e5c54b52-c305-47e9-a9a6-871031b28a4b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Utilities &amp; Math\Math">
+      <UniqueIdentifier>{a597c394-5a90-4cfb-af26-7da858a1e26a}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClInclude>
+      <Filter>Protection\AntiDebug</Filter>
+    </ClInclude>
+      <Filter>Protection\AntiSandbox</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\Bytesa.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Crypto</Filter>
+    </ClInclude>
+      <Filter>Protection\Permissions</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Endpoints</Filter>
+    </ClInclude>
+      <Filter>Protection\HardwareId</Filter>
+    </ClInclude>
+    <ClInclude Include="src\network\Helpers.h">
+      <Filter>Network &amp; API\Helpers</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClInclude>
+      <Filter>Protection\MutualWatchdog</Filter>
+    </ClInclude>
+      <Filter>Protection\Obfuscation</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClInclude>
+    <ClInclude Include="resource.h">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClInclude>
+      <Filter>Protection\Obfuscation</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\stb_image.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\Helpers</Filter>
+    </ClInclude>
+      <Filter>Protection\VMProtect</Filter>
+    </ClInclude>
+      <Filter>Network &amp; API\HTTP</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\imconfig.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\imgui.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\imgui_internal.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\imstb_rectpack.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\imstb_textedit.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\imstb_truetype.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\backends\imgui_impl_dx11.h">
+      <Filter>ImGui\Backends</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\backends\imgui_impl_win32.h">
+      <Filter>ImGui\Backends</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\misc\cpp\imgui_stdlib.h">
+      <Filter>ImGui\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="imgui\misc\freetype\imgui_freetype.h">
+      <Filter>ImGui\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\animation_manager.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\imgui_animation_base.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\imgui_animation_manager.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\linear\linear_animation.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\linear\linear_button_color_animation.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\linear\linear_color_animation.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\linear\linear_with_space_animation.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\linear\linear_with_target_2d_animation.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\animation\linear\linear_with_target_animation.h">
+      <Filter>UI\Animations</Filter>
+    </ClInclude>
+    <ClInclude Include="src\dynamic_size\dyn_im_rect.h">
+      <Filter>Utilities &amp; Math\Dynamic Size</Filter>
+    </ClInclude>
+    <ClInclude Include="src\dynamic_size\dyn_im_vec2.h">
+      <Filter>Utilities &amp; Math\Dynamic Size</Filter>
+    </ClInclude>
+    <ClInclude Include="src\dynamic_size\imgui_dynamic_size.h">
+      <Filter>Utilities &amp; Math\Dynamic Size</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ext_main.h">
+      <Filter>Utilities &amp; Math\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\fonts\Font.h">
+      <Filter>UI\Fonts &amp; Icons</Filter>
+    </ClInclude>
+    <ClInclude Include="src\fonts\icomoon_font.h">
+      <Filter>UI\Fonts &amp; Icons</Filter>
+    </ClInclude>
+    <ClInclude Include="src\fonts\icomoon_icons.h">
+      <Filter>UI\Fonts &amp; Icons</Filter>
+    </ClInclude>
+    <ClInclude Include="src\fonts\jetbrains_mono_font.h">
+      <Filter>UI\Fonts &amp; Icons</Filter>
+    </ClInclude>
+    <ClInclude Include="src\hash_string.h">
+      <Filter>Utilities &amp; Math\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\icons\font\icomoon_font.h">
+      <Filter>UI\Fonts &amp; Icons</Filter>
+    </ClInclude>
+    <ClInclude Include="src\icons\font\icomoon_icons.h">
+      <Filter>UI\Fonts &amp; Icons</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\animation.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\animation_manager2.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\animation_pack.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\color.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\cubic_bezier.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\injection_notif.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\linear.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\linear_with_target.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\linear_with_target_2_d.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\messagebox.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\impl\UnitBezier.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\sub\animation_with_engine.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\sub\animation_with_progress.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\imgui\animation\sub\animation_with_static_engine.h">
+      <Filter>ImGui\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\math\color.h">
+      <Filter>Utilities &amp; Math\Math</Filter>
+    </ClInclude>
+    <ClInclude Include="src\math\random_value.h">
+      <Filter>Utilities &amp; Math\Math</Filter>
+    </ClInclude>
+    <ClInclude Include="src\math\simple.h">
+      <Filter>Utilities &amp; Math\Math</Filter>
+    </ClInclude>
+    <ClInclude Include="src\math\vector2.h">
+      <Filter>Utilities &amp; Math\Math</Filter>
+    </ClInclude>
+    <ClInclude Include="src\math\vector3.h">
+      <Filter>Utilities &amp; Math\Math</Filter>
+    </ClInclude>
+    <ClInclude Include="src\memoryn.h">
+      <Filter>Utilities &amp; Math\Common</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\imgui_menu.h">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\tab_table.h">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\blur.hpp">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\blur_x.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\blur_y.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\check_mark_rotated.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\hexagon.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\ImageLoader.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\image_bytes.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\csgo_image_bytes.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\logo_image_bytes.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\render\semi_draw.h">
+      <Filter>UI\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tabs\keygen.h">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="src\tabs\tabs.h">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\bubble_checkbox.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\centered_text.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\colored_text.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\diagram.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\headered_child.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\help_marker.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\product.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\smooth_colored_button.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\smooth_color_picker.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="src\widgets\text_with_description.h">
+      <Filter>UI\Widgets</Filter>
+    </ClInclude>
+    <ClInclude Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="main.cpp">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClCompile>
+      <Filter>Protection\AntiDebug</Filter>
+    </ClCompile>
+      <Filter>Protection\AntiSandbox</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Crypto</Filter>
+    </ClCompile>
+      <Filter>Protection\Permissions</Filter>
+    </ClCompile>
+      <Filter>Protection\HardwareId</Filter>
+    </ClCompile>
+    <ClCompile Include="src\network\Helpers.cpp">
+      <Filter>Network &amp; API\Helpers</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Updates &amp; Stats</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClCompile>
+      <Filter>Protection\MutualWatchdog</Filter>
+    </ClCompile>
+      <Filter>Protection\Obfuscation</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Auth &amp; Session</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\Helpers</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API\HTTP</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\backends\imgui_impl_dx11.cpp">
+      <Filter>ImGui\Backends</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\backends\imgui_impl_win32.cpp">
+      <Filter>ImGui\Backends</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\imgui.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\imgui_demo.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\imgui_draw.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\imgui_tables.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\imgui_widgets.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\misc\cpp\imgui_stdlib.cpp">
+      <Filter>ImGui\Misc</Filter>
+    </ClCompile>
+    <ClCompile Include="imgui\misc\freetype\imgui_freetype.cpp">
+      <Filter>ImGui\Misc</Filter>
+    </ClCompile>
+    <ClCompile Include="src\animation\animation_manager.cpp">
+      <Filter>UI\Animations</Filter>
+    </ClCompile>
+    <ClCompile Include="src\animation\linear\linear_animation.cpp">
+      <Filter>UI\Animations</Filter>
+    </ClCompile>
+    <ClCompile Include="src\animation\linear\linear_button_color_animation.cpp">
+      <Filter>UI\Animations</Filter>
+    </ClCompile>
+    <ClCompile Include="src\animation\linear\linear_color_animation.cpp">
+      <Filter>UI\Animations</Filter>
+    </ClCompile>
+    <ClCompile Include="src\animation\linear\linear_with_space_animation.cpp">
+      <Filter>UI\Animations</Filter>
+    </ClCompile>
+    <ClCompile Include="src\animation\linear\linear_with_target_2d_animation.cpp">
+      <Filter>UI\Animations</Filter>
+    </ClCompile>
+    <ClCompile Include="src\animation\linear\linear_with_target_animation.cpp">
+      <Filter>UI\Animations</Filter>
+    </ClCompile>
+    <ClCompile Include="src\dynamic_size\imgui_dynamic_size.cpp">
+      <Filter>Utilities &amp; Math\Dynamic Size</Filter>
+    </ClCompile>
+    <ClCompile Include="src\imgui\animation\animation_manager2.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\imgui\animation\animation_pack.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\imgui\animation\impl\color.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\imgui\animation\impl\cubic_bezier.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\imgui\animation\impl\linear.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\imgui\animation\impl\linear_with_target.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\imgui\animation\impl\linear_with_target_2_d.cpp">
+      <Filter>ImGui\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\math\math_color.cpp">
+      <Filter>Utilities &amp; Math\Math</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\imgui_menu.cpp">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\tab_table.cpp">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\blur.cpp">
+      <Filter>UI\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\check_mark_rotated.cpp">
+      <Filter>UI\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\hexagon.cpp">
+      <Filter>UI\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\ImageLoader.cpp">
+      <Filter>UI\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render\semi_draw.cpp">
+      <Filter>UI\Rendering</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API</Filter>
+    </ClCompile>
+      <Filter>Network &amp; API</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tabs\example.cpp">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="src\tabs\tabs.cpp">
+      <Filter>UI\Menu &amp; Tabs</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\bubble_checkbox.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\centered_text.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\colored_text.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\headered_child.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\help_marker.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\product.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\smooth_color_picker.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\smooth_colored_button.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="src\widgets\text_with_description.cpp">
+      <Filter>UI\Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClCompile>
+    <ClCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="resources.rc">
+      <Filter>Entry &amp; Resources</Filter>
+    </ResourceCompile>
+    <ResourceCompile Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </ResourceCompile>
+    <Image Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Image>
+    <Image Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Image>
+    <Image Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Image>
+    <Image Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Image>
+    <Image Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Image>
+    <Image Include="logo.ico">
+      <Filter>Entry &amp; Resources</Filter>
+    </Image>
+    <Library Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Library>
+    <Library Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Library>
+    <Library Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Library>
+    <Library Include="VMProtectSDK64.lib">
+      <Filter>Protection\VMProtect</Filter>
+    </Library>
+    <Library Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Library>
+    <Library Include="">
+      <Filter>Entry &amp; Resources</Filter>
+    </Library>
+  </ItemGroup>
+</Project>

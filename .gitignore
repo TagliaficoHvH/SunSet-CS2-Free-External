@@ -1,0 +1,41 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.VC.opendb
+*.opensdf
+*.sdf
+ipch/
+
+# Build outputs (cualquier nivel)
+**/Build/
+**/x64/
+**/Debug/
+**/Release/
+**/[Oo]bj/
+**/[Bb]in/
+[Bb]in/
+[Ll]og/
+*.pdb
+*.map
+*.ilk
+*.tlog
+*.lastbuildstate
+*.recipe
+
+# ImGui / IDE
+imgui.ini
+.vscode/
+.idea/
+
+# Empaquetado / protección
+*.vmp
+
+# OS / temporales
+Thumbs.db
+.DS_Store
+nul
+*.log

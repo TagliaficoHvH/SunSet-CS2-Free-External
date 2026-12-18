@@ -1,0 +1,36 @@
+# Archivos de Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build outputs
+x64/
+[Oo]bj/
+[Bb]in/
+[Ll]og/
+[Dd]ebug/
+[Rr]elease/
+*.pdb
+*.exe
+*.dll
+*.lib
+!Loader/examples/example_win32_directx11/freetype.lib
+
+# Archivos de CMake
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# Otros temporales
+*.log
+*.tlog
+
+# Salidas del loader (exe + payload) y temporales de build
+Build/
+Trash/
+*.vmp
+*.map
+!payload/*.exe

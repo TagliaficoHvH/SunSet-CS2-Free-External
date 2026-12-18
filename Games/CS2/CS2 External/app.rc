@@ -1,0 +1,4 @@
+// SunSet CS2 - Application Icon
+#include <windows.h>
+
+101 ICON "icono.ico"

@@ -1,0 +1,334 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="No Protection|Win32">
+      <Configuration>No Protection</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="No Protection|x64">
+      <Configuration>No Protection</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{9F316E83-5AE5-4939-A723-305A94F48005}</ProjectGuid>
+    <RootNamespace>example_win32_directx11</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectName>SunSetLoader</ProjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='No Protection|Win32'">
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='No Protection|x64'">
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='No Protection|x64'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <OutDir>$(ProjectDir)$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>..\..\..\Build\</OutDir>
+    <IntDir>.\Trash\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <OutDir>$(ProjectDir)$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>..\..\..\Build\</OutDir>
+    <IntDir>.\Trash\</IntDir>
+    <TargetName>SunSetLoader.input</TargetName>
+    <LocalDebuggerCommand>$(OutDir)SunSetLoader.protected.exe</LocalDebuggerCommand>
+    <EmbedManifest>true</EmbedManifest>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='No Protection|x64'">
+    <OutDir>..\..\..\Build\</OutDir>
+    <IntDir>.\Trash\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\protection;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <PreprocessorDefinitions>_DEBUG;CURL_STATICLIB;_CRT_SECURE_NO_WARNINGS;IMGUI_DEFINE_MATH_OPERATORS;_USE_MATH_DEFINES;IMGUI_USE_WCHAR32;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DisableSpecificWarnings>4244;4996;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>d3d11.lib;d3dcompiler.lib;dxgi.lib;dwmapi.lib;freetype.lib;wldap32.lib;Advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DXSDK_DIR)/Lib/x64;$(ProjectDir);$(ProjectDir)src;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <SubSystem>Windows</SubSystem>
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\protection;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <PreprocessorDefinitions>NDEBUG;INFERNIUM_PRODUCTION;CURL_STATICLIB;_CRT_SECURE_NO_WARNINGS;IMGUI_DEFINE_MATH_OPERATORS;_USE_MATH_DEFINES;IMGUI_USE_WCHAR32;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <DisableSpecificWarnings>4244;4996;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>d3d11.lib;d3dcompiler.lib;dxgi.lib;dwmapi.lib;freetype.lib;VMProtectSDK64.lib;wldap32.lib;Advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DXSDK_DIR)/Lib/x64;$(ProjectDir);$(ProjectDir)src;..\..\..\..\..\Packers\VMProtect\Lib\Windows;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalOptions>/OPT:REF /OPT:ICF /RELEASE /INCREMENTAL:NO %(AdditionalOptions)</AdditionalOptions>
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+    </Link>
+    <PostBuildEvent>
+      <Command>"$(ProjectDir)..\..\..\..\..\Packers\VMProtect\VMProtect_Con.exe" "$(ProjectDir)SunSetLoader.exe.vmp"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='No Protection|x64'">
+    <ClCompile>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\protection;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <DebugInformationFormat>None</DebugInformationFormat>
+      <PreprocessorDefinitions>NDEBUG;CURL_STATICLIB;NO_PROTECTION;_CRT_SECURE_NO_WARNINGS;IMGUI_DEFINE_MATH_OPERATORS;_USE_MATH_DEFINES;IMGUI_USE_WCHAR32;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <DisableSpecificWarnings>4244;4996;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>d3d11.lib;d3dcompiler.lib;dxgi.lib;dwmapi.lib;freetype.lib;wldap32.lib;Advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DXSDK_DIR)/Lib/x64;$(ProjectDir);$(ProjectDir)src;..\..\..\..\..\Packers\VMProtect\Lib\Windows;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalOptions>/PDBALTPATH:%_PDB% /OPT:REF /OPT:ICF /RELEASE /INCREMENTAL:NO %(AdditionalOptions)</AdditionalOptions>
+      <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
+    </Link>
+    <PostBuildEvent>
+      <Command>xcopy /E /I /Y /D /Q "$(ProjectDir)..\..\..\payload" "$(OutDir)payload\"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="src\render\Bytesa.h" />
+    <ClInclude Include="src\network\Helpers.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="src\render\stb_image.h" />
+    <ClInclude Include="imgui\imconfig.h" />
+    <ClInclude Include="imgui\imgui.h" />
+    <ClInclude Include="imgui\imgui_internal.h" />
+    <ClInclude Include="imgui\imstb_rectpack.h" />
+    <ClInclude Include="imgui\imstb_textedit.h" />
+    <ClInclude Include="imgui\imstb_truetype.h" />
+    <ClInclude Include="imgui\backends\imgui_impl_dx11.h" />
+    <ClInclude Include="imgui\backends\imgui_impl_win32.h" />
+    <ClInclude Include="imgui\misc\cpp\imgui_stdlib.h" />
+    <ClInclude Include="imgui\misc\freetype\imgui_freetype.h" />
+    <ClInclude Include="src\animation\animation_manager.h" />
+    <ClInclude Include="src\animation\imgui_animation_base.h" />
+    <ClInclude Include="src\animation\imgui_animation_manager.h" />
+    <ClInclude Include="src\animation\linear\linear_animation.h" />
+    <ClInclude Include="src\animation\linear\linear_button_color_animation.h" />
+    <ClInclude Include="src\animation\linear\linear_color_animation.h" />
+    <ClInclude Include="src\animation\linear\linear_with_space_animation.h" />
+    <ClInclude Include="src\animation\linear\linear_with_target_2d_animation.h" />
+    <ClInclude Include="src\animation\linear\linear_with_target_animation.h" />
+    <ClInclude Include="src\dynamic_size\dyn_im_rect.h" />
+    <ClInclude Include="src\dynamic_size\dyn_im_vec2.h" />
+    <ClInclude Include="src\dynamic_size\imgui_dynamic_size.h" />
+    <ClInclude Include="src\ext_main.h" />
+    <ClInclude Include="src\fonts\Font.h" />
+    <ClInclude Include="src\fonts\icomoon_font.h" />
+    <ClInclude Include="src\fonts\icomoon_icons.h" />
+    <ClInclude Include="src\fonts\jetbrains_mono_font.h" />
+    <ClInclude Include="src\hash_string.h" />
+    <ClInclude Include="src\icons\font\icomoon_font.h" />
+    <ClInclude Include="src\icons\font\icomoon_icons.h" />
+    <ClInclude Include="src\imgui\animation\animation.h" />
+    <ClInclude Include="src\imgui\animation\animation_manager2.h" />
+    <ClInclude Include="src\imgui\animation\animation_pack.h" />
+    <ClInclude Include="src\imgui\animation\impl\color.h" />
+    <ClInclude Include="src\imgui\animation\impl\cubic_bezier.h" />
+    <ClInclude Include="src\imgui\animation\impl\injection_notif.h" />
+    <ClInclude Include="src\imgui\animation\impl\linear.h" />
+    <ClInclude Include="src\imgui\animation\impl\linear_with_target.h" />
+    <ClInclude Include="src\imgui\animation\impl\linear_with_target_2_d.h" />
+    <ClInclude Include="src\imgui\animation\impl\messagebox.h" />
+    <ClInclude Include="src\imgui\animation\impl\UnitBezier.h" />
+    <ClInclude Include="src\imgui\animation\sub\animation_with_engine.h" />
+    <ClInclude Include="src\imgui\animation\sub\animation_with_progress.h" />
+    <ClInclude Include="src\imgui\animation\sub\animation_with_static_engine.h" />
+    <ClInclude Include="src\math\color.h" />
+    <ClInclude Include="src\math\random_value.h" />
+    <ClInclude Include="src\math\simple.h" />
+    <ClInclude Include="src\math\vector2.h" />
+    <ClInclude Include="src\math\vector3.h" />
+    <ClInclude Include="src\memoryn.h" />
+    <ClInclude Include="src\menu\imgui_menu.h" />
+    <ClInclude Include="src\menu\tab_table.h" />
+    <ClInclude Include="src\render\blur.hpp" />
+    <ClInclude Include="src\render\blur_x.h" />
+    <ClInclude Include="src\render\blur_y.h" />
+    <ClInclude Include="src\render\check_mark_rotated.h" />
+    <ClInclude Include="src\render\hexagon.h" />
+    <ClInclude Include="src\render\ImageLoader.h" />
+    <ClInclude Include="src\render\image_bytes.h" />
+    <ClInclude Include="src\render\logo_image_bytes.h" />
+    <ClInclude Include="src\render\semi_draw.h" />
+    <ClInclude Include="src\tabs\keygen.h" />
+    <ClInclude Include="src\tabs\tabs.h" />
+    <ClInclude Include="src\widgets\bubble_checkbox.h" />
+    <ClInclude Include="src\widgets\centered_text.h" />
+    <ClInclude Include="src\widgets\colored_text.h" />
+    <ClInclude Include="src\widgets\diagram.h" />
+    <ClInclude Include="src\widgets\headered_child.h" />
+    <ClInclude Include="src\widgets\help_marker.h" />
+    <ClInclude Include="src\widgets\product.h" />
+    <ClInclude Include="src\widgets\smooth_colored_button.h" />
+    <ClInclude Include="src\widgets\smooth_color_picker.h" />
+    <ClInclude Include="src\widgets\text_with_description.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="src\network\Helpers.cpp" />
+    <ClCompile Include="imgui\backends\imgui_impl_dx11.cpp" />
+    <ClCompile Include="imgui\backends\imgui_impl_win32.cpp" />
+    <ClCompile Include="imgui\imgui.cpp" />
+    <ClCompile Include="imgui\imgui_demo.cpp" />
+    <ClCompile Include="imgui\imgui_draw.cpp" />
+    <ClCompile Include="imgui\imgui_tables.cpp" />
+    <ClCompile Include="imgui\imgui_widgets.cpp" />
+    <ClCompile Include="imgui\misc\cpp\imgui_stdlib.cpp" />
+    <ClCompile Include="imgui\misc\freetype\imgui_freetype.cpp" />
+    <ClCompile Include="src\animation\animation_manager.cpp" />
+    <ClCompile Include="src\animation\linear\linear_animation.cpp" />
+    <ClCompile Include="src\animation\linear\linear_button_color_animation.cpp" />
+    <ClCompile Include="src\animation\linear\linear_color_animation.cpp" />
+    <ClCompile Include="src\animation\linear\linear_with_space_animation.cpp" />
+    <ClCompile Include="src\animation\linear\linear_with_target_2d_animation.cpp" />
+    <ClCompile Include="src\animation\linear\linear_with_target_animation.cpp" />
+    <ClCompile Include="src\dynamic_size\imgui_dynamic_size.cpp" />
+    <ClCompile Include="src\imgui\animation\animation_manager2.cpp" />
+    <ClCompile Include="src\imgui\animation\animation_pack.cpp" />
+    <ClCompile Include="src\imgui\animation\impl\color.cpp" />
+    <ClCompile Include="src\imgui\animation\impl\cubic_bezier.cpp" />
+    <ClCompile Include="src\imgui\animation\impl\linear.cpp" />
+    <ClCompile Include="src\imgui\animation\impl\linear_with_target.cpp" />
+    <ClCompile Include="src\imgui\animation\impl\linear_with_target_2_d.cpp" />
+    <ClCompile Include="src\math\math_color.cpp" />
+    <ClCompile Include="src\menu\imgui_menu.cpp" />
+    <ClCompile Include="src\menu\tab_table.cpp" />
+    <ClCompile Include="src\render\blur.cpp" />
+    <ClCompile Include="src\render\check_mark_rotated.cpp" />
+    <ClCompile Include="src\render\hexagon.cpp" />
+    <ClCompile Include="src\render\ImageLoader.cpp" />
+    <ClCompile Include="src\render\semi_draw.cpp" />
+    <ClCompile Include="src\tabs\example.cpp" />
+    <ClCompile Include="src\tabs\tabs.cpp" />
+    <ClCompile Include="src\widgets\bubble_checkbox.cpp" />
+    <ClCompile Include="src\widgets\centered_text.cpp" />
+    <ClCompile Include="src\widgets\colored_text.cpp" />
+    <ClCompile Include="src\widgets\headered_child.cpp" />
+    <ClCompile Include="src\widgets\help_marker.cpp" />
+    <ClCompile Include="src\widgets\product.cpp" />
+    <ClCompile Include="src\widgets\smooth_color_picker.cpp" />
+    <ClCompile Include="src\widgets\smooth_colored_button.cpp" />
+    <ClCompile Include="src\widgets\text_with_description.cpp" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)'!='No Protection'">
+    <Library Include="VMProtectSDK64.lib" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="resources.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="logo.ico" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
