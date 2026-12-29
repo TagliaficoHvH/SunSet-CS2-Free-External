@@ -22,9 +22,16 @@ namespace
 {
     // Color tolerance and button thresholds
     constexpr int kColorTolerance = 22;
-    constexpr int kMinGreenPixels = 350;
+    constexpr int kMinGreenPixels = 500;
     constexpr int kMinButtonWidth = 60;
     constexpr int kMinButtonHeight = 20;
+    // Relleno minimo del bounding box: el boton ACCEPT es un rectangulo
+    // verde solido; texto/iconos verdes dispersos tienen fill muy bajo.
+    constexpr float kMinFillRatio = 0.30f;
+    // Sanity de tamano: el boton ACCEPT es un dialogo modal pequeno;
+    // el boton PLAY/iniciar partida es mucho mas grande.
+    constexpr int kMaxButtonWidth = 700;
+    constexpr int kMaxButtonHeight = 200;
 
     // Checks if player is currently in an active match
     static bool ReadInGame(Memory& mem, std::uintptr_t client)
@@ -91,8 +98,10 @@ namespace
         if (withinTol(r, g, b, r1, g1, b1) || withinTol(r, g, b, r2, g2, b2) || withinTol(r, g, b, r3, g3, b3))
             return true;
 
-        // General vibrant green dominance check (typical of CS2 accept button)
-        if (g > (r + 38) && g > (b + 38) && g >= 85)
+        // Catch-all para variantes del gradiente/AA: verde dominante pero
+        // acotado — sin el tope de r/b entraban amarillos/lima y otros
+        // verdes del lobby (PLAY, iconos) que no son el boton ACCEPT.
+        if (g > (r + 45) && g > (b + 45) && g >= 90 && r <= 150 && b <= 120)
             return true;
 
         return false;
@@ -138,8 +147,10 @@ namespace
         }
     }
 
-    // Fast GDI-based screen capture and color analysis
-    static bool DetectAndClickAcceptButton()
+    // Fast GDI-based screen capture and color analysis.
+    // Devuelve true y las coordenadas del boton si se detecta un cluster
+    // verde compacto tipo ACCEPT. NO clickea — el caller decide.
+    static bool FindAcceptButton(int& outX, int& outY)
     {
         int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
         int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -230,7 +241,6 @@ namespace
         // Scan pixels in memory (takes < 0.3ms)
         int greenPixelCount = 0;
         int minX = INT_MAX, minY = INT_MAX, maxX = -1, maxY = -1;
-        long long sumX = 0, sumY = 0;
 
         for (int y = 0; y < roiHeight; ++y)
         {
@@ -245,8 +255,6 @@ namespace
                 if (IsGreenPixel(r, g, b))
                 {
                     greenPixelCount++;
-                    sumX += x;
-                    sumY += y;
 
                     if (x < minX) minX = x;
                     if (y < minY) minY = y;
@@ -259,26 +267,25 @@ namespace
         const int bboxW = (maxX >= minX) ? (maxX - minX + 1) : 0;
         const int bboxH = (maxY >= minY) ? (maxY - minY + 1) : 0;
 
-        // Green ACCEPT cluster found (solid area + rectangular aspect).
+        // El cluster debe ser un rectangulo compacto tipo boton: muchos
+        // pixeles verdes dentro de un bbox acotado. Pieles/textos verdes
+        // dispersos o el boton PLAY gigante quedan fuera.
+        const float fillRatio = (bboxW > 0 && bboxH > 0)
+            ? static_cast<float>(greenPixelCount) / static_cast<float>(bboxW * bboxH)
+            : 0.0f;
+
         bool greenValid = greenPixelCount >= kMinGreenPixels &&
-                          bboxW >= kMinButtonWidth && bboxH >= kMinButtonHeight;
+                          bboxW >= kMinButtonWidth && bboxH >= kMinButtonHeight &&
+                          bboxW <= kMaxButtonWidth && bboxH <= kMaxButtonHeight &&
+                          fillRatio >= kMinFillRatio;
 
-        // Fallback centroid check if the button is slightly fragmented.
-        bool greenCentroid = !greenValid && greenPixelCount >= (kMinGreenPixels * 2);
-
-        if (!greenValid && !greenCentroid)
+        // Sin fallback por centroide: con pixeles verdes dispersos el
+        // centroide cae en medio de la pantalla y spameaba clicks falsos.
+        if (!greenValid)
             return false;
 
-        int clickX, clickY;
-        if (greenValid) {
-            clickX = roiLeft + (minX + maxX) / 2;
-            clickY = roiTop + (minY + maxY) / 2;
-        } else {
-            clickX = roiLeft + static_cast<int>(sumX / greenPixelCount);
-            clickY = roiTop + static_cast<int>(sumY / greenPixelCount);
-        }
-
-        ClickAcceptButton(clickX, clickY);
+        outX = roiLeft + (minX + maxX) / 2;
+        outY = roiTop + (minY + maxY) / 2;
         return true;
     }
 }
@@ -305,16 +312,23 @@ void AutoAcceptMatchByQueue(Memory& mem, std::uintptr_t client)
             continue;
         }
 
-        // In lobby / queue: perform lightweight GDI scan
-        bool clicked = DetectAndClickAcceptButton();
+        // In lobby / queue: perform lightweight GDI scan.
+        // Debounce: el boton debe detectarse en 2 escaneos consecutivos
+        // (~1.2s) antes de clickear — un falso positivo ya no dispara solo.
+        static int consecutiveHits = 0;
+        int btnX = 0, btnY = 0;
+        bool found = FindAcceptButton(btnX, btnY);
 
-        if (clicked)
+        if (found && ++consecutiveHits >= 2)
         {
+            consecutiveHits = 0;
+            ClickAcceptButton(btnX, btnY);
             // Wait 7 seconds for the match to transition or load
             std::this_thread::sleep_for(std::chrono::milliseconds(7000));
         }
         else
         {
+            if (!found) consecutiveHits = 0;
             // Scan interval in queue
             std::this_thread::sleep_for(std::chrono::milliseconds(1200));
         }

@@ -459,6 +459,8 @@ void RenderGrenadePrediction(Memory& mem, std::uintptr_t client)
     }
 
     // ---- Temporary diagnostics (remove once the trajectory bug is fixed) ----
+    // DEBUG: comentado para el release — descomentar si hay que diagnosticar.
+#if 0
     {
         const ImU32 dbgCol = IM_COL32(140, 255, 90, 255);
         const ImU32 dbgShadow = IM_COL32(0, 0, 0, 220);
@@ -481,4 +483,5 @@ void RenderGrenadePrediction(Memory& mem, std::uintptr_t client)
             dbgFirstBounce.x, dbgFirstBounce.y, dbgFirstBounce.z);
         dbgLine(buf);
     }
+#endif
 }
