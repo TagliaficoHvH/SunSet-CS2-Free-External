@@ -2,9 +2,12 @@
 #include "chams_meshes.h"
 #include "chams_gpu.h"
 #include "../vischeck/vischeck_manager.h"
+#include "../aimbot/aimbot.h"
 #include "../../gui_v2/app_context.h"
 #include "../../cs/settings/Settings.h"
 #include "../../cs/memory/memory.h"
+#include "../../cs/entity_list.h"
+#include "../../cs/game_globals.h"
 #include "../../cs/offsets/offsets.h"
 #include "../esp/esp.h"
 
@@ -46,15 +49,15 @@ void Chams_RenderFrame(Memory& mem, uintptr_t client)
     if (!g_device_context)
         return;
 
-    uintptr_t localPlayer = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+    uintptr_t localPlayer = GameGlobals::GetLocalPawn(mem, client);
     if (!localPlayer)
         return;
 
-    int localTeam = mem.Read<int>(localPlayer + offset::m_iTeamNum);
+    int localTeam = EntityList::ReadTeamNum(mem, localPlayer);
     if (localTeam != 2 && localTeam != 3)
         return;
 
-    uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+    uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
     if (!entity_list)
         return;
 
@@ -70,25 +73,42 @@ void Chams_RenderFrame(Memory& mem, uintptr_t client)
 
     // Read view-projection matrix from game memory
     chams::Matrix4x4 view_proj{};
-    view_matrix_t vm = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
+    view_matrix_t vm = GameGlobals::GetViewMatrix(mem, client);
     std::memcpy(view_proj.mat, vm.matrix, sizeof(view_proj.mat));
 
-    // Resolve local controller index for spotted check
+    // Resolve local controller index for spotted check (cached ~500ms)
     int localControllerIndex = -1;
     uint32_t localPawnIndex = 0;
-    uintptr_t localController = mem.Read<uintptr_t>(client + offset::dwLocalPlayerController);
-    if (entity_list) {
-        for (int i = 0; i < 64; i++) {
-            uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((i & 0x7FFF) >> 9) + 16);
-            if (!listEntry) continue;
-            uintptr_t ctrl = mem.Read<uintptr_t>(listEntry + 0x70 * (i & 0x1FF));
-            if (!ctrl) continue;
-            if (ctrl == localController || (offset::m_bIsLocalPlayerController && mem.Read<bool>(ctrl + offset::m_bIsLocalPlayerController))) {
-                localControllerIndex = i;
-                uint32_t localPawnHandle = mem.Read<uint32_t>(ctrl + offset::m_hPlayerPawn);
-                localPawnIndex = localPawnHandle & 0x7FFF;
-                break;
-            }
+    uintptr_t localController = GameGlobals::GetLocalController(mem, client);
+    {
+        EntityList::LocalControllerInfo lci =
+            EntityList::FindLocalController(mem, entity_list, localController);
+        localControllerIndex = lci.index;
+        localPawnIndex = lci.pawnIndex;
+    }
+
+    // Local eye position is identical for every enemy — compute once.
+    Vector3 localOrigin = mem.Read<Vector3>(localPlayer + offset::m_vOldOrigin);
+    Vector3 localViewOffset = (offset::m_vecViewOffset)
+        ? mem.Read<Vector3>(localPlayer + offset::m_vecViewOffset)
+        : Vector3(0.0f, 0.0f, 64.0f);
+    float eyeZ = 64.0f;
+    if (localViewOffset.z >= 35.0f && localViewOffset.z <= 75.0f) {
+        eyeZ = localViewOffset.z;
+    } else if (offset::m_fFlags) {
+        uint32_t flags = mem.Read<uint32_t>(localPlayer + offset::m_fFlags);
+        eyeZ = (flags & (1 << 1)) ? 46.0f : 64.0f;
+    }
+    const Vector3 localEye = localOrigin + Vector3(0.0f, 0.0f, eyeZ);
+
+    // Current weapon for the wallbang damage gate (cached ~250ms, only when needed)
+    static uint16_t s_weaponId = 0;
+    static auto s_weaponTime = std::chrono::steady_clock::time_point{};
+    if (g_Settings.chams.wallbangChams && VisCheck_HasMap()) {
+        auto now = std::chrono::steady_clock::now();
+        if (now - s_weaponTime > std::chrono::milliseconds(250)) {
+            s_weaponTime = now;
+            s_weaponId = GetCurrentWeaponIndex(mem, client, localPlayer);
         }
     }
 
@@ -110,6 +130,15 @@ void Chams_RenderFrame(Memory& mem, uintptr_t client)
         static_cast<uint8_t>(std::clamp(g_Settings.chams.occludedAlpha * 255.0f, 0.0f, 255.0f))
     };
 
+    // Wallbangable (occluded but penetrable) — rendered through the occluded
+    // color slot so the shader transition logic stays untouched.
+    chams::ChamsColor pen_color{
+        static_cast<uint8_t>(std::clamp(g_Settings.chams.wallbangColor.r * 255.0f, 0.0f, 255.0f)),
+        static_cast<uint8_t>(std::clamp(g_Settings.chams.wallbangColor.g * 255.0f, 0.0f, 255.0f)),
+        static_cast<uint8_t>(std::clamp(g_Settings.chams.wallbangColor.b * 255.0f, 0.0f, 255.0f)),
+        static_cast<uint8_t>(std::clamp(g_Settings.chams.wallbangAlpha * 255.0f, 0.0f, 255.0f))
+    };
+
     // Clean up stale transition states periodically
     if (s_visTransitions.size() > 96) {
         s_visTransitions.clear();
@@ -120,61 +149,52 @@ void Chams_RenderFrame(Memory& mem, uintptr_t client)
 
     // Draw all enemy pawns
     for (int i = 0; i < 64; ++i) {
-        uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((i & 0x7FFF) >> 9) + 16);
-        if (!listEntry) continue;
-
-        uintptr_t playerController = mem.Read<uintptr_t>(listEntry + 0x70 * (i & 0x1FF));
+        uintptr_t playerController = EntityList::GetEntity(mem, entity_list, i);
         if (!playerController) continue;
 
-        uint32_t pawnHandle = mem.Read<uint32_t>(playerController + offset::m_hPlayerPawn);
-        if (!pawnHandle || pawnHandle == 0xFFFFFFFF) continue;
-
-        uintptr_t listEntry2 = mem.Read<uintptr_t>(entity_list + 8LL * ((pawnHandle & 0x7FFF) >> 9) + 16);
-        if (!listEntry2) continue;
-
-        uintptr_t pCSPlayerPawn = mem.Read<uintptr_t>(listEntry2 + 0x70 * (pawnHandle & 0x1FF));
+        uintptr_t pCSPlayerPawn = EntityList::GetPawnFromController(mem, entity_list, playerController);
         if (!pCSPlayerPawn || pCSPlayerPawn == localPlayer) continue;
 
-        int health = mem.Read<int>(pCSPlayerPawn + offset::m_iHealth);
+        int health = EntityList::ReadHealth(mem, pCSPlayerPawn);
         if (health <= 0 || health > 100) continue;
 
-        int playerTeam = mem.Read<int>(pCSPlayerPawn + offset::m_iTeamNum);
+        int playerTeam = EntityList::ReadTeamNum(mem, pCSPlayerPawn);
         if (playerTeam == localTeam) continue;
 
         bool isVisible = false;
+        bool isPenetrable = false;
         if (VisCheck_HasMap()) {
-            Vector3 localOrigin = mem.Read<Vector3>(localPlayer + offset::m_vOldOrigin);
-            Vector3 viewOffset = (offset::m_vecViewOffset) ? mem.Read<Vector3>(localPlayer + offset::m_vecViewOffset) : Vector3(0.0f, 0.0f, 64.0f);
-            float eyeZ = 64.0f;
-            if (viewOffset.z >= 35.0f && viewOffset.z <= 75.0f) {
-                eyeZ = viewOffset.z;
-            } else if (offset::m_fFlags) {
-                uint32_t flags = mem.Read<uint32_t>(localPlayer + offset::m_fFlags);
-                eyeZ = (flags & (1 << 1)) ? 46.0f : 64.0f;
-            }
-            Vector3 localEye = localOrigin + Vector3(0.0f, 0.0f, eyeZ);
-            uint64_t gamescene = mem.Read<uint64_t>(pCSPlayerPawn + offset::m_pGameSceneNode);
-            uint64_t bonearray = mem.Read<uint64_t>(gamescene + offset::m_modelState + 0x80);
+            uintptr_t bonearray = EntityList::GetBoneArray(mem, pCSPlayerPawn);
             Vector3 targetOrigin = mem.Read<Vector3>(pCSPlayerPawn + offset::m_vOldOrigin);
 
             if (bonearray) {
                 // Multi-point bone check: head(6), chest(4), pelvis(0), left shoulder(8), right shoulder(12), left knee(18), right knee(21)
+                // One bulk RPM for bones 0-21 instead of one RPM per bone.
+                static constexpr int kBoneCount = 22;
+                Vector3 boneBuf[kBoneCount];
                 static constexpr int checkBones[] = { 6, 4, 0, 8, 12, 18, 21 };
-                for (int b : checkBones) {
-                    Vector3 bonePos = mem.Read<Vector3>(bonearray + b * 32);
-                    if (bonePos.IsValid() && bonePos.DistTo(targetOrigin) < 150.0f) {
-                        if (VisCheck_IsVisible(localEye, bonePos)) {
-                            isVisible = true;
-                            break;
+                if (EntityList::ReadBonePositions(mem, bonearray, kBoneCount, boneBuf)) {
+                    for (int b : checkBones) {
+                        const Vector3& bonePos = boneBuf[b];
+                        if (bonePos.IsValid() && bonePos.DistTo(targetOrigin) < 150.0f) {
+                            if (VisCheck_IsVisibleCached(localEye, bonePos)) {
+                                isVisible = true;
+                                break;
+                            }
                         }
                     }
                 }
             }
             if (!isVisible) {
-                if (VisCheck_IsVisible(localEye, targetOrigin + Vector3(0.0f, 0.0f, 64.0f)) ||
-                    VisCheck_IsVisible(localEye, targetOrigin + Vector3(0.0f, 0.0f, 40.0f))) {
+                if (VisCheck_IsVisibleCached(localEye, targetOrigin + Vector3(0.0f, 0.0f, 64.0f)) ||
+                    VisCheck_IsVisibleCached(localEye, targetOrigin + Vector3(0.0f, 0.0f, 40.0f))) {
                     isVisible = true;
                 }
+            }
+            // Occluded but wallbangable with positive estimated damage
+            if (!isVisible && g_Settings.chams.wallbangChams) {
+                isPenetrable = VisCheck_EstimateHitDamage(s_weaponId, localEye,
+                    targetOrigin + Vector3(0.0f, 0.0f, 64.0f), nullptr) > 0.0f;
             }
         } else {
             const uintptr_t spottedBase = pCSPlayerPawn + (offset::m_entitySpottedState ? offset::m_entitySpottedState : 0x1E88);
@@ -232,7 +252,7 @@ void Chams_RenderFrame(Memory& mem, uintptr_t client)
             visFactor,
             view_proj,
             vis_color,
-            occ_color,
+            isPenetrable ? pen_color : occ_color,
             g_Settings.chams.wireframe,
             g_Settings.chams.wireframeAlpha
         );

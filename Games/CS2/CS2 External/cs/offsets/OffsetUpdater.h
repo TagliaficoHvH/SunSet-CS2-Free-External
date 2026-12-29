@@ -27,17 +27,6 @@ public:
 private:
 #if defined(LOCAL) || defined(INFERNIUM_LOCAL)
     inline static bool s_logEnabled = true;
-
-    // En Debug/Local usamos el servidor publico sin autenticacion
-    static constexpr const wchar_t* HOST = L"raw.githubusercontent.com";
-    static constexpr const wchar_t* PATH_CLIENT_DLL = L"/a2x/cs2-dumper/main/output/client_dll.cs";
-    static constexpr const wchar_t* PATH_OFFSETS = L"/a2x/cs2-dumper/main/output/offsets.cs";
-    static constexpr const wchar_t* HOST_ALT = L"cs2-offsets-server.onrender.com";
-    static constexpr const wchar_t* PATH_CLIENT_DLL_ALT = L"/client_dll";
-    static constexpr const wchar_t* PATH_OFFSETS_ALT = L"/offsets";
-#else
-    // Build Release: la descarga remota esta desactivada; los offsets
-    // se generan siempre con cs2-dumper.exe local.
 #endif
 
     inline static bool   s_downloadedOk = false;

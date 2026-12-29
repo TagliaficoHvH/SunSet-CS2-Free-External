@@ -6,8 +6,13 @@
 #include "esp.h"
 #include "../chams/chams.h"
 #include "../vischeck/vischeck_manager.h"
+#include "../aimbot/aimbot.h"
 #include "../../cs/offsets/offsets.h"
+#include "../../cs/entity_list.h"
+#include "../../cs/game_globals.h"
+#include "../../cs/game_utils.h"
 #include <iostream>
+#include <cfloat>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846f
@@ -109,14 +114,11 @@ struct C4Cache {
         entity = 0;
         ownerPawn = 0;
 
-        uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
         if (!entity_list) return;
 
         for (int i = ESPConstants::ENTITY_SEARCH_START; i < 512; i++) {
-            uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((i & 0x7FFF) >> 9) + 16);
-            if (!listEntry) continue;
-
-            uintptr_t ent = mem.Read<uintptr_t>(listEntry + 0x70 * (i & 0x1FF));
+            uintptr_t ent = EntityList::GetEntity(mem, entity_list, i);
             if (!ent) continue;
 
             uint16_t itemDefIndex = mem.Read<uint16_t>(
@@ -128,12 +130,7 @@ struct C4Cache {
 
                 uint32_t ownerHandle = mem.Read<uint32_t>(ent + offset::m_hOwnerEntity);
                 if (ownerHandle != 0 && ownerHandle != 0xFFFFFFFF) {
-                    uint32_t ownerIndex = ownerHandle & 0x7FF;
-                    uintptr_t ownerListEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((ownerIndex) >> 9) + 16);
-
-                    if (ownerListEntry) {
-                        ownerPawn = mem.Read<uintptr_t>(ownerListEntry + 0x70 * (ownerIndex & 0x1FF));
-                    }
+                    ownerPawn = EntityList::GetEntityFromHandle(mem, entity_list, ownerHandle);
                 }
                 return;
             }
@@ -147,11 +144,7 @@ struct C4Cache {
 
 // ==================== UTILIDADES ====================
 inline bool IsInGame(Memory& mem, uintptr_t client) {
-    uintptr_t localPlayer = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
-    if (!localPlayer) return false;
-
-    int team = mem.Read<int>(localPlayer + offset::m_iTeamNum);
-    return (team == 2 || team == 3);
+    return GameUtils::IsLocalPlayerOnATeam(mem, client);
 }
 
 PlayerInfo GetPlayerInfo(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn) {
@@ -203,20 +196,13 @@ const char* GetWeaponName(uint64_t csPlayerPawn, Memory& mem, uintptr_t client) 
         return weaponNameBuffer;
     }
 
-    uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+    uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
     if (!entity_list) {
         strcpy_s(weaponNameBuffer, "Unknown");
         return weaponNameBuffer;
     }
 
-    uint32_t weaponIndex = activeWeaponHandle & 0x7FF;
-    uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 0x8 * (weaponIndex >> 9) + 16);
-    if (!listEntry) {
-        strcpy_s(weaponNameBuffer, "Unknown");
-        return weaponNameBuffer;
-    }
-
-    uintptr_t activeWeapon = mem.Read<uintptr_t>(listEntry + 0x70 * (weaponIndex & 0x1FF));
+    uintptr_t activeWeapon = EntityList::GetEntityFromHandle(mem, entity_list, activeWeaponHandle);
     if (!activeWeapon) {
         strcpy_s(weaponNameBuffer, "Unknown");
         return weaponNameBuffer;
@@ -404,8 +390,13 @@ void DrawPlayerHealthText(float x, float y, float width, float height, int healt
     Render::DrawTextA(textX, textY, healthText, color);
 }
 
-void DrawPlayerSkeleton(Memory& mem, uintptr_t bonearray, const view_matrix_t& view_matrix, float headX, float headY, float headheight) {
+void DrawPlayerSkeleton(Memory& mem, uintptr_t bonearray, const view_matrix_t& view_matrix, float headX, float headY, float headheight, bool dimmed = false) {
     RGBs color = GetColorForMode(g_Settings.esp.colorModeSkeleton, g_Settings.esp.speedSkeleton, g_Settings.esp.skeletonColor);
+    if (dimmed) { // penetrable-but-occluded target: fade the skeleton back
+        color.r *= 0.45f;
+        color.g *= 0.45f;
+        color.b *= 0.45f;
+    }
     float thickness = g_Settings.esp.skeletonLineThickness;
 
     float radius = headheight * 0.5f;
@@ -452,11 +443,88 @@ void DrawPlayerDistance(float baseX, float baseY, float width, float distance, i
     verticalOffset++;
 }
 
+void DrawWallbangDamage(float baseX, float baseY, float width, int& verticalOffset,
+                        uint16_t weaponId, const vischeck::VisPenetrationInfo& info) {
+    char text[32];
+    snprintf(text, sizeof(text), "~%d", static_cast<int>(VisCheck_EstimateDamage(weaponId, info) + 0.5f));
+    RGBs color = GetColorForMode(g_Settings.esp.colorModeWallbang, g_Settings.esp.speedWallbang, g_Settings.esp.wallbangColor);
+    IndicatorPosition pos(baseX, baseY, width, verticalOffset, false);
+    Render::DrawTextA(pos.x, pos.y, text, color);
+    verticalOffset++;
+}
+
+// ==================== PENETRATION INDICATOR (crosshair) ====================
+static Vector3 AngleToDirection(const Vector3& angles)
+{
+    const float pitch = angles.x * (3.14159265f / 180.0f);
+    const float yaw = angles.y * (3.14159265f / 180.0f);
+    const float cosPitch = std::cos(pitch);
+    return Vector3(std::cos(yaw) * cosPitch, std::sin(yaw) * cosPitch, -std::sin(pitch));
+}
+
+// Recorded during the player loop: best wallbangable enemy whose hitbox sits
+// under the crosshair. Read by DrawPenetrationIndicator (enemy-check mode).
+static struct { bool valid = false; float damage = 0.0f; } g_penEnemyHit;
+
+// Aimware-style circle at screen center: traces the penetration ray along the
+// current view direction and colors the ring by outcome — wallbangable
+// (penetrable geo only), blocked (solid geo) or clear (open path).
+// Default mode requires a confirmed damaging hit on an enemy (g_penEnemyHit);
+// "Show all penetrable walls" falls back to pure surface detection.
+void DrawPenetrationIndicator(const Vector3& localOrigin, const Vector3& viewAngles,
+                              uint16_t weaponId)
+{
+    if (!g_Settings.esp.penIndicator || !VisCheck_HasMap()) return;
+
+    const Vector3 eye = localOrigin + Vector3(0.0f, 0.0f, 64.0f);
+    const Vector3 dir = AngleToDirection(viewAngles);
+    const Vector3 end = eye + dir * g_Settings.esp.penIndicatorRange;
+
+    vischeck::VisPenetrationInfo pinfo;
+    VisCheck_CanPenetrate(eye, end, &pinfo);
+
+    const bool ignoreEnemy = g_Settings.esp.penIndicatorIgnoreEnemy;
+    bool wallbang = false;
+    float hitDamage = 0.0f;
+    if (ignoreEnemy) {
+        wallbang = pinfo.penetrations > 0;
+        if (wallbang && g_Settings.esp.penIndicatorDamage)
+            hitDamage = VisCheck_EstimateDamage(weaponId, pinfo);
+    } else {
+        wallbang = g_penEnemyHit.valid;
+        hitDamage = g_penEnemyHit.damage;
+    }
+
+    const float cx = g_Settings.screen.width * 0.5f;
+    const float cy = g_Settings.screen.height * 0.5f;
+    const float radius = g_Settings.esp.penIndicatorRadius;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+
+    // penetrations > 0 = el rayo cruzó geo penetrable antes de cualquier
+    // superficie sólida -> wallbang posible (aunque `reachable` sea false
+    // porque más allá haya una pared sólida: el enemigo puede estar antes).
+    // blockingMesh >= 0 = la primera superficie que detiene la bala es
+    // sólida. En mapas sin máscara penetrable (inferno/nuke) CanPenetrate
+    // devuelve todo a cero -> gris neutro, no rojo.
+    const bool blocked = !wallbang && pinfo.blockingMesh >= 0;
+    const RGBs col = wallbang ? g_Settings.esp.penWallbangColor
+                    : blocked ? g_Settings.esp.penBlockedColor
+                    : RGBs{ 0.55f, 0.55f, 0.55f };
+    const ImU32 icol = Color(col);
+
+    dl->AddCircle(ImVec2(cx, cy), radius, icol, 0, 1.5f);
+    dl->AddCircleFilled(ImVec2(cx, cy), 1.5f, icol);
+
+    if (wallbang && g_Settings.esp.penIndicatorDamage && hitDamage > 0.0f) {
+        char text[32];
+        snprintf(text, sizeof(text), "~%d", static_cast<int>(hitDamage + 0.5f));
+        ImVec2 ts = ImGui::CalcTextSize(text);
+        Render::DrawTextA(cx - ts.x * 0.5f, cy + radius + 3.0f, text, col);
+    }
+}
+
 static uintptr_t ResolveEntityHandle(Memory& mem, uintptr_t entityList, uint32_t handle) {
-    if (!entityList || !handle || handle == 0xFFFFFFFF) return 0;
-    uintptr_t listEntry = mem.Read<uintptr_t>(entityList + 8LL * ((handle & 0x7FFF) >> 9) + 16);
-    if (!listEntry) return 0;
-    return mem.Read<uintptr_t>(listEntry + 0x70 * (handle & 0x1FF));
+    return EntityList::GetEntityFromHandle(mem, entityList, handle);
 }
 
 // ==================== PLAYER FLAGS (LEFT SIDE) ====================
@@ -483,8 +551,15 @@ void DrawPlayerFlags(Memory& mem, uintptr_t pCSPlayerPawn, uintptr_t entityList,
             if (weapon) {
                 if (g_Settings.esp.flagReloading && offset::m_bInReload)
                     isReloading = mem.Read<bool>(weapon + offset::m_bInReload);
-                if (g_Settings.esp.flagPlanting && offset::m_bStartedArming)
-                    isPlanting = mem.Read<bool>(weapon + offset::m_bStartedArming);
+                // m_bStartedArming only exists on the C4 weapon entity; on any
+                // other weapon that offset reads garbage (showed PLANT on CTs).
+                if (g_Settings.esp.flagPlanting && offset::m_bStartedArming &&
+                    offset::m_AttributeManager && offset::m_Item && offset::m_iItemDefinitionIndex) {
+                    uint16_t itemIdx = mem.Read<uint16_t>(
+                        weapon + offset::m_AttributeManager + offset::m_Item + offset::m_iItemDefinitionIndex);
+                    if (itemIdx == 49)
+                        isPlanting = mem.Read<bool>(weapon + offset::m_bStartedArming);
+                }
             }
         }
     }
@@ -976,14 +1051,14 @@ static void DrawAllOutOfFovArrows() {
 // ==================== FUNCI N ESP PRINCIPAL (REFACTORIZADA Y CORREGIDA) ====================
 void ProcessPlayer(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn,
     const view_matrix_t& view_matrix, const Vector3& Localorigin,
-    const Vector3& localViewAngles, uintptr_t entityList, int localControllerIndex) {
+    const Vector3& localViewAngles, uintptr_t entityList, int localControllerIndex,
+    uint16_t weaponId) {
     // Verificar salud
-    int health = mem.Read<int>(pCSPlayerPawn + offset::m_iHealth);
+    int health = EntityList::ReadHealth(mem, pCSPlayerPawn);
     if (health <= 0 || health > 100) return;
 
     // Leer nodos de escena y huesos
-    uint64_t gamescene = mem.Read<uint64_t>(pCSPlayerPawn + offset::m_pGameSceneNode);
-    uint64_t bonearray = mem.Read<uint64_t>(gamescene + offset::m_modelState + 0x80);
+    uint64_t bonearray = EntityList::GetBoneArray(mem, pCSPlayerPawn);
 
     Vector3 origin = mem.Read<Vector3>(pCSPlayerPawn + offset::m_vOldOrigin);
     Vector3 head = mem.Read<Vector3>(bonearray + bones::head * 32);
@@ -996,10 +1071,10 @@ void ProcessPlayer(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn,
         if (VisCheck_HasMap()) {
             Vector3 localEye = Localorigin + Vector3(0.0f, 0.0f, 64.0f);
             if (head.IsValid() && head.DistTo(origin) < 150.0f) {
-                isVisible = VisCheck_IsVisible(localEye, head);
+                isVisible = VisCheck_IsVisibleCached(localEye, head);
             }
             if (!isVisible) {
-                isVisible = VisCheck_IsVisible(localEye, origin + Vector3(0.0f, 0.0f, 45.0f));
+                isVisible = VisCheck_IsVisibleCached(localEye, origin + Vector3(0.0f, 0.0f, 45.0f));
             }
         } else {
             const uintptr_t spottedBase = pCSPlayerPawn + (offset::m_entitySpottedState ? offset::m_entitySpottedState : 0x1E88);
@@ -1015,6 +1090,39 @@ void ProcessPlayer(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn,
             }
             if (!isVisible && localControllerIndex < 0 && bSpotted) {
                 isVisible = true;
+            }
+        }
+    }
+
+    // ========== AUTO-WALL: occluded but reachable through penetrable geo ==========
+    // Gate = daño estimado > 0 via VisCheck_EstimateHitDamage (ray reaches the
+    // enemy hitbox through penetrable surfaces only). penetrations > 0 inside
+    // the API excludes clear line-of-sight so enemies that simply aren't
+    // visible-checked don't get wallbang styling.
+    const bool needPenCheck = g_Settings.esp.wallbangEsp ||
+        (g_Settings.esp.penIndicator && !g_Settings.esp.penIndicatorIgnoreEnemy);
+    bool isPenetrable = false;
+    vischeck::VisPenetrationInfo penInfo;
+    Vector3 chest = origin + Vector3(0.0f, 0.0f, 45.0f);
+    if (!isVisible && needPenCheck && VisCheck_HasMap()) {
+        Vector3 localEye = Localorigin + Vector3(0.0f, 0.0f, 64.0f);
+        const float dmg = VisCheck_EstimateHitDamage(weaponId, localEye, chest, &penInfo);
+        isPenetrable = dmg > 0.0f;
+
+        // Penetration indicator (enemy-check mode): record the best wallbangable
+        // enemy whose hitbox projects under the crosshair.
+        if (isPenetrable && g_Settings.esp.penIndicator &&
+            !g_Settings.esp.penIndicatorIgnoreEnemy) {
+            Vector3 screenChest = chest.WTS(view_matrix);
+            if (screenChest.z >= 0.01f) {
+                const float dx = screenChest.x - g_Settings.screen.width * 0.5f;
+                const float dy = screenChest.y - g_Settings.screen.height * 0.5f;
+                const float hitRadius = g_Settings.esp.penIndicatorRadius + 12.0f;
+                if (dx * dx + dy * dy <= hitRadius * hitRadius &&
+                    (!g_penEnemyHit.valid || dmg > g_penEnemyHit.damage)) {
+                    g_penEnemyHit.valid = true;
+                    g_penEnemyHit.damage = dmg;
+                }
             }
         }
     }
@@ -1070,6 +1178,9 @@ void ProcessPlayer(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn,
     if (playerInfo.hasHelmet) DrawHelmet(screenHead.x, adjustedHeadY, width, verticalOffset);
     if (playerInfo.hasDefuseKit) DrawDefuseKit(screenHead.x, adjustedHeadY, width, verticalOffset);
     DrawPlayerDistance(screenHead.x, adjustedHeadY, width, distance, verticalOffset);
+    if (isPenetrable && g_Settings.esp.wallbangDamage) {
+        DrawWallbangDamage(screenHead.x, adjustedHeadY, width, verticalOffset, weaponId, penInfo);
+    }
 
     // Player Flags (left side of box)
     DrawPlayerFlags(mem, pCSPlayerPawn, entityList, screenHead.x, adjustedHeadY, width);
@@ -1085,6 +1196,13 @@ void ProcessPlayer(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn,
     }
     else if (g_Settings.esp.box) {
         DrawPlayerBox(screenHead.x, adjustedHeadY, width, height, isVisible);
+    }
+
+    // Wallbang indicator: small dot on the top-right corner of the box
+    if (isPenetrable && g_Settings.esp.wallbangIcon) {
+        RGBs iconColor = GetColorForMode(g_Settings.esp.colorModeWallbang, g_Settings.esp.speedWallbang, g_Settings.esp.wallbangColor);
+        ImGui::GetBackgroundDrawList()->AddCircleFilled(
+            ImVec2(screenHead.x + width / 2.0f, adjustedHeadY - 2.0f), 3.0f, Color(iconColor));
     }
 
     // 3. Nombre - Usar la posici n ajustada
@@ -1117,7 +1235,8 @@ void ProcessPlayer(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn,
 
     // 7. Skeleton (encima de todo)
     if (g_Settings.esp.skeleton) {
-        DrawPlayerSkeleton(mem, bonearray, view_matrix, screenHead.x, screenHead.y, headheight);
+        DrawPlayerSkeleton(mem, bonearray, view_matrix, screenHead.x, screenHead.y, headheight,
+            isPenetrable && g_Settings.esp.wallbangSkeleton);
     }
 
     // 8. Chinese Hat
@@ -1140,82 +1259,169 @@ void ProcessPlayer(Memory& mem, uintptr_t player, uintptr_t pCSPlayerPawn,
 
 }
 
-// ==================== ESP DE C4 PLANTADO - VERSI N CORREGIDA ====================
+// ==================== PLANTED C4 ESP ====================
+namespace {
+    // Reads the defuser's name by matching the bomb-defuser pawn handle
+    // against each controller's m_hPlayerPawn. Only called while defusing.
+    std::string GetBombDefuserName(Memory& mem, uintptr_t client, uintptr_t defuserPawn)
+    {
+        uintptr_t entityList = GameGlobals::GetEntityList(mem, client);
+        if (!entityList || !defuserPawn) return {};
+
+        for (int i = 1; i <= 64; i++) {
+            uintptr_t ctrl = EntityList::GetEntity(mem, entityList, i);
+            if (!ctrl) continue;
+
+            uintptr_t pawn = EntityList::GetPawnFromController(mem, entityList, ctrl);
+            if (pawn != defuserPawn) continue;
+
+            uintptr_t namePtr = mem.Read<uintptr_t>(ctrl + offset::m_sSanitizedPlayerName);
+            if (!namePtr) return {};
+            char name[128] = {};
+            mem.ReadArray(namePtr, name, sizeof(name));
+            return std::string(name);
+        }
+        return {};
+    }
+}
+
+namespace {
+    // dwPlantedC4 comes from a cs2-dumper signature that can fail after game
+    // updates, leaving the offset at 0 (reads then return the client.dll
+    // header bytes). Fallback: scan the entity list for an entity whose
+    // C_PlantedC4 fields look right (valid scene node, blow time inside the
+    // next 45s, bomb site 0/1).
+    int s_c4EntityIndex = -1;
+    auto s_c4LastScan = std::chrono::steady_clock::time_point{};
+
+    bool LooksLikePlantedC4(Memory& mem, uintptr_t ent, float currentTime)
+    {
+        if (!mem.Read<uintptr_t>(ent + offset::m_pGameSceneNode)) return false;
+
+        // NaN fails every comparison, so it would slip through the range
+        // checks below — require a finite blow timestamp inside the window.
+        float blow = mem.Read<float>(ent + offset::m_flC4Blow);
+        if (!std::isfinite(blow)) return false;
+        if (blow <= currentTime || blow > currentTime + 45.0f) return false;
+
+        int32_t site = mem.Read<int32_t>(ent + offset::m_nBombSite);
+        if (site < 0 || site > 1) return false;
+
+        // Extra discriminators to reject random entities whose fields
+        // happen to land in range.
+        if (offset::m_bBeingDefused) {
+            uint8_t defused = mem.Read<uint8_t>(ent + offset::m_bBeingDefused);
+            if (defused > 1) return false;
+        }
+        if (offset::m_flDefuseLength) {
+            float defLen = mem.Read<float>(ent + offset::m_flDefuseLength);
+            if (!std::isfinite(defLen)) return false;
+            if (defLen != 0.0f && (defLen < 3.0f || defLen > 15.0f)) return false;
+        }
+        return true;
+    }
+
+    uintptr_t ResolvePlantedC4(Memory& mem, uintptr_t client, float currentTime)
+    {
+        // Fast path: global pointer from the dumper.
+        if (offset::dwPlantedC4) {
+            uintptr_t p = mem.Read<uintptr_t>(client + offset::dwPlantedC4);
+            if (p > 0x10000 && p < 0x00007FFFFFFFFFFF &&
+                LooksLikePlantedC4(mem, p, currentTime))
+                return p;
+        }
+
+        uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
+        if (!entity_list) return 0;
+
+        // Cached index: cheap re-validation every frame.
+        if (s_c4EntityIndex >= 0) {
+            uintptr_t ent = EntityList::GetEntity(mem, entity_list, s_c4EntityIndex);
+            if (ent && LooksLikePlantedC4(mem, ent, currentTime))
+                return ent;
+            s_c4EntityIndex = -1;
+        }
+
+        // Full scan, throttled to ~1.3 Hz.
+        auto now = std::chrono::steady_clock::now();
+        if (now - s_c4LastScan < std::chrono::milliseconds(750)) return 0;
+        s_c4LastScan = now;
+
+        for (int i = ESPConstants::ENTITY_SEARCH_START; i < 2048; ++i) {
+            uintptr_t ent = EntityList::GetEntity(mem, entity_list, i);
+            if (!ent || !LooksLikePlantedC4(mem, ent, currentTime)) continue;
+            s_c4EntityIndex = i;
+            return ent;
+        }
+        return 0;
+    }
+}
+
 void PlantedC4ESP(Memory& mem, uintptr_t client, const view_matrix_t& view_matrix, float currentTime) {
     if (!g_Settings.esp.plantedC4) return;
 
-    // Verificar si hay bomba plantada seg n game rules
-    uintptr_t gameRules = mem.Read<uintptr_t>(client + offset::dwGameRules);
-    if (!gameRules) return;
+    uintptr_t planted_c4_ptr = ResolvePlantedC4(mem, client, currentTime);
+    uintptr_t c4_node = planted_c4_ptr ? mem.Read<uintptr_t>(planted_c4_ptr + offset::m_pGameSceneNode) : 0;
+    Vector3 c4_position{};
+    if (c4_node) c4_position = mem.Read<Vector3>(c4_node + offset::m_vecAbsOrigin);
+    float blowTime = planted_c4_ptr ? mem.Read<float>(planted_c4_ptr + offset::m_flC4Blow) : 0.0f;
+    int32_t site = planted_c4_ptr ? mem.Read<int32_t>(planted_c4_ptr + offset::m_nBombSite) : -1;
 
-    bool bombPlanted = mem.Read<bool>(gameRules + offset::m_bBombPlanted);
-    if (!bombPlanted) return;
-
-    // Leer puntero a C4 plantada (doble lectura)
-    uintptr_t planted_c4_ptr = mem.Read<uintptr_t>(client + offset::dwPlantedC4);
-    if (!planted_c4_ptr) return;
-
-    // Leer posici n de la C4
-    uintptr_t c4_node = mem.Read<uintptr_t>(planted_c4_ptr + offset::m_pGameSceneNode);
-    if (!c4_node) return;
-
-    Vector3 c4_position = mem.Read<Vector3>(c4_node + offset::m_vecAbsOrigin);
+    if (!planted_c4_ptr || !c4_node) return;
     if (!c4_position.IsValid()) return;
 
-    // Convertir posici n a pantalla
     Vector3 screenPos = c4_position.WTS(view_matrix);
     if (screenPos.z < 0.01f) return;
 
-    // Leer datos de la bomba
-    int32_t site = mem.Read<int32_t>(planted_c4_ptr + offset::m_nBombSite);
-    bool isBeingDefused = mem.Read<bool>(planted_c4_ptr + offset::m_bBeingDefused);
-    float blowTime = mem.Read<float>(planted_c4_ptr + offset::m_flC4Blow);
-    float defuseCountdown = mem.Read<float>(planted_c4_ptr + offset::m_flDefuseCountDown);
-    float defuseLength = mem.Read<float>(planted_c4_ptr + offset::m_flDefuseLength);
+    bool isBeingDefused = offset::m_bBeingDefused
+        ? mem.Read<bool>(planted_c4_ptr + offset::m_bBeingDefused) : false;
+    float defuseCountdown = offset::m_flDefuseCountDown
+        ? mem.Read<float>(planted_c4_ptr + offset::m_flDefuseCountDown) : 0.0f;
+    float defuseLength = offset::m_flDefuseLength
+        ? mem.Read<float>(planted_c4_ptr + offset::m_flDefuseLength) : 0.0f;
 
-    // CALCULAR TIEMPO HASTA EXPLOSI N
+    // A planted bomb always has a blow timestamp ~40s in the future.
+    // If it already went off (defused/expired entity lingering), bail out.
+    if (blowTime <= 0.0f) return;
+
+    // currentTime fallback: a freshly planted bomb has ~40s left.
+    if (currentTime <= 0.0f)
+        currentTime = blowTime - 40.0f;
+
     float timeUntilBoom = blowTime - currentTime;
-
-    // Validar rango (40 segundos es el timer est ndar de C4)
-    if (timeUntilBoom < 0.0f || timeUntilBoom > 45.0f) {
+    if (timeUntilBoom < -1.0f) return; // already exploded
+    if (timeUntilBoom < 0.0f || timeUntilBoom > 45.0f)
         timeUntilBoom = 0.0f;
-    }
 
-    // CALCULAR TIEMPO DE DESACTIVACI N
-    // Como defuseCountdown no se actualiza correctamente, calculamos basado en cuando empez 
+    // In CS2 m_flDefuseCountDown is the remaining defuse time in seconds
+    // (counts down while m_bBeingDefused is set). Older dumps treated it as
+    // an absolute timestamp; accept both interpretations.
     float timeUntilDefused = 0.0f;
     float defuseProgress = 0.0f;
 
     if (isBeingDefused) {
-        // defuseCountdown marca CU NDO empez  el defuse
-        // defuseLength es la duraci n total (5s con kit, 10s sin kit)
+        if (defuseCountdown > 0.0f && defuseCountdown <= 15.0f) {
+            // Remaining-time interpretation (current CS2 schema).
+            timeUntilDefused = defuseCountdown;
+            float length = (defuseLength > 0.0f && defuseLength <= 15.0f) ? defuseLength : 10.0f;
+            defuseProgress = 1.0f - (defuseCountdown / length);
+            if (defuseProgress < 0.0f) defuseProgress = 0.0f;
+            if (defuseProgress > 1.0f) defuseProgress = 1.0f;
+        }
+        else {
+            // Legacy timestamp interpretation fallback.
+            float length = (defuseLength > 0.0f && defuseLength <= 15.0f) ? defuseLength : 10.0f;
+            float elapsed;
+            if (defuseCountdown > currentTime)
+                elapsed = currentTime - (defuseCountdown - length);
+            else
+                elapsed = currentTime - (blowTime - length);
 
-        // Si defuseCountdown es v lido (mayor que currentTime)
-        if (defuseCountdown > currentTime) {
-            // Tiempo transcurrido desde que empez  el defuse
-            float elapsedDefuseTime = currentTime - (defuseCountdown - defuseLength);
-
-            // Tiempo restante
-            timeUntilDefused = defuseLength - elapsedDefuseTime;
-
+            timeUntilDefused = length - elapsed;
             if (timeUntilDefused < 0.0f) timeUntilDefused = 0.0f;
             if (timeUntilDefused > 15.0f) timeUntilDefused = 0.0f;
 
-            // Progreso del defuse (0.0 a 1.0)
-            defuseProgress = elapsedDefuseTime / defuseLength;
-            if (defuseProgress > 1.0f) defuseProgress = 1.0f;
-        }
-        else if (defuseLength > 0.0f) {
-            // M todo alternativo: calcular desde el blowTime
-            float defuseStartTime = blowTime - defuseLength;
-            float elapsedDefuseTime = currentTime - defuseStartTime;
-
-            timeUntilDefused = defuseLength - elapsedDefuseTime;
-
-            if (timeUntilDefused < 0.0f) timeUntilDefused = 0.0f;
-            if (timeUntilDefused > 15.0f) timeUntilDefused = defuseLength;
-
-            defuseProgress = elapsedDefuseTime / defuseLength;
+            defuseProgress = elapsed / length;
             if (defuseProgress > 1.0f) defuseProgress = 1.0f;
         }
     }
@@ -1304,6 +1510,23 @@ void PlantedC4ESP(Memory& mem, uintptr_t client, const view_matrix_t& view_matri
         ImVec2 textSize = ImGui::CalcTextSize(defusingText);
         Render::DrawTextA(screenPos.x - (textSize.x / 2.0f), currentY, defusingText, defusingColor);
         currentY += ESPConstants::C4_TEXT_SPACING;
+
+        // Show who is defusing, when the handle resolves to a pawn.
+        if (offset::m_hBombDefuser && g_Settings.esp.plantedC4Info) {
+            uint32_t defuserHandle = mem.Read<uint32_t>(planted_c4_ptr + offset::m_hBombDefuser);
+            uintptr_t defuserPawn = EntityList::GetEntityFromHandle(mem,
+                GameGlobals::GetEntityList(mem, client), defuserHandle);
+            if (defuserPawn) {
+                std::string defuserName = GetBombDefuserName(mem, client, defuserPawn);
+                if (!defuserName.empty()) {
+                    char defuserText[160];
+                    snprintf(defuserText, sizeof(defuserText), "by %s", defuserName.c_str());
+                    ImVec2 dnSize = ImGui::CalcTextSize(defuserText);
+                    Render::DrawTextA(screenPos.x - (dnSize.x / 2.0f), currentY, defuserText, infoColor);
+                    currentY += ESPConstants::C4_TEXT_SPACING;
+                }
+            }
+        }
     }
 
     // 5. INDICADOR DE SI ES POSIBLE DESACTIVAR (cuando NO se est  desactivando)
@@ -1339,43 +1562,48 @@ void PlantedC4ESP(Memory& mem, uintptr_t client, const view_matrix_t& view_matri
 void ESP(Memory& mem, uintptr_t client) {
     VisCheck_Update(mem, client);
 
-    if ((!g_Settings.esp.enabled && !g_Settings.chams.enabled) || !IsInGame(mem, client)) return;
+    // Planted C4 and the penetrable-world overlay have their own toggles and
+    // must work even with the master player ESP disabled. The penetration
+    // indicator in enemy-check mode also needs the player loop.
+    const bool needPenEnemy = g_Settings.esp.penIndicator && !g_Settings.esp.penIndicatorIgnoreEnemy;
+    const bool playerEsp = g_Settings.esp.enabled || g_Settings.chams.enabled || needPenEnemy;
+    const bool wantC4 = g_Settings.esp.plantedC4;
+    const bool wantPenInd = g_Settings.esp.penIndicator;
+    if ((!playerEsp && !wantC4 && !wantPenInd) || !IsInGame(mem, client)) return;
+    g_penEnemyHit.valid = false;
+    g_penEnemyHit.damage = 0.0f;
 
     // Leer datos del jugador local
-    uintptr_t localPlayer = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+    uintptr_t localPlayer = GameGlobals::GetLocalPawn(mem, client);
     if (!localPlayer) return;
 
     Vector3 localViewAngles = mem.Read<Vector3>(localPlayer + offset::m_angEyeAngles);
     Vector3 Localorigin = mem.Read<Vector3>(localPlayer + offset::m_vOldOrigin);
-    view_matrix_t view_matrix = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
+    view_matrix_t view_matrix = GameGlobals::GetViewMatrix(mem, client);
     int localTeam = mem.Read<int>(localPlayer + offset::m_iTeamNum);
-    uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+    uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
 
     // USAR OFFSET +0x30 PARA CURRENT TIME
-    uintptr_t globalVars = mem.Read<uintptr_t>(client + offset::dwGlobalVars);
+    uintptr_t globalVars = GameGlobals::GetGlobalVars(mem, client);
     float currentTime = 0.0f;
     if (globalVars) {
         currentTime = mem.Read<float>(globalVars + 0x30);
+    }
+
+    // Current weapon for the wallbang damage estimates (resolved once per frame)
+    uint16_t espWeaponId = 0;
+    if (g_Settings.esp.wallbangEsp || needPenEnemy ||
+        (g_Settings.esp.penIndicator && g_Settings.esp.penIndicatorDamage)) {
+        espWeaponId = GetCurrentWeaponIndex(mem, client, localPlayer);
     }
 
     // ========== LOCAL CONTROLLER INDEX for visible check ==========
     // Resolve the local player controller to get its slot index in the entity list.
     // This index is used as the bit position in m_entitySpottedState (bSpottedByMask).
     int localControllerIndex = -1;
-    if (g_Settings.esp.visibleCheck || g_Settings.chams.enabled) {
-        uintptr_t localController = mem.Read<uintptr_t>(client + offset::dwLocalPlayerController);
-        if (entity_list) {
-            for (int i = 0; i < 64; i++) {
-                uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((i & 0x7FFF) >> 9) + 16);
-                if (!listEntry) continue;
-                uintptr_t ctrl = mem.Read<uintptr_t>(listEntry + 0x70 * (i & 0x1FF));
-                if (!ctrl) continue;
-                if (ctrl == localController || (offset::m_bIsLocalPlayerController && mem.Read<bool>(ctrl + offset::m_bIsLocalPlayerController))) {
-                    localControllerIndex = i;
-                    break;
-                }
-            }
-        }
+    if ((g_Settings.esp.visibleCheck || g_Settings.chams.enabled) && entity_list) {
+        localControllerIndex = EntityList::FindLocalController(mem, entity_list,
+            GameGlobals::GetLocalController(mem, client)).index;
     }
 
     // Actualizar cach  de C4 del jugador (para indicador de portador)
@@ -1386,40 +1614,40 @@ void ESP(Memory& mem, uintptr_t client) {
     // Limpiar flechas fuera de pantalla para este frame
     ClearOutOfFovArrows();
 
-    // Iterar sobre jugadores
-    for (int playerIndex = 1; playerIndex < ESPConstants::ENTITY_SEARCH_END_PLAYERS; ++playerIndex) {
-        uintptr_t listenentry = mem.Read<uintptr_t>(entity_list + (8 * (playerIndex & 0x7FFF) >> 9) + 16);
-        if (!listenentry) continue;
+    // Iterar sobre jugadores (solo si el ESP de jugadores esta activo)
+    if (playerEsp) {
+        for (int playerIndex = 1; playerIndex < ESPConstants::ENTITY_SEARCH_END_PLAYERS; ++playerIndex) {
+            uintptr_t player = EntityList::GetEntity(mem, entity_list, playerIndex);
+            if (!player) continue;
 
-        uintptr_t player = mem.Read<uintptr_t>(listenentry + 0x70 * (playerIndex & 0x1FF));
-        if (!player) continue;
+            // Verificar equipo
+            int playerTeam = EntityList::ReadTeamNum(mem, player);
+            if (playerTeam == localTeam) continue;
 
-        // Verificar equipo
-        int playerTeam = mem.Read<int>(player + offset::m_iTeamNum);
-        if (playerTeam == localTeam) continue;
+            // Obtener pawn del jugador
+            uintptr_t pCSPlayerPawn = EntityList::GetPawnFromController(mem, entity_list, player);
+            if (!pCSPlayerPawn || pCSPlayerPawn == localPlayer) continue;
 
-        // Obtener pawn del jugador
-        uint32_t playerPawn = mem.Read<uint32_t>(player + offset::m_hPlayerPawn);
-        uintptr_t listenentry2 = mem.Read<uintptr_t>(entity_list + 0x8 * ((playerPawn & 0x7FF) >> 9) + 16);
-        if (!listenentry2) continue;
+            // Procesar jugador
+            ProcessPlayer(mem, player, pCSPlayerPawn, view_matrix, Localorigin, localViewAngles, entity_list, localControllerIndex, espWeaponId);
+        }
 
-        uintptr_t pCSPlayerPawn = mem.Read<uintptr_t>(listenentry2 + 0x70 * (playerPawn & 0x1FF));
-        if (!pCSPlayerPawn || pCSPlayerPawn == localPlayer) continue;
+        // Out of FOV Arrows: renderizar con prevención de superposición
+        if (g_Settings.esp.outOfFovArrows) {
+            DrawAllOutOfFovArrows();
+        }
 
-        // Procesar jugador
-        ProcessPlayer(mem, player, pCSPlayerPawn, view_matrix, Localorigin, localViewAngles, entity_list, localControllerIndex);
+        // Sound ESP: draw all active footstep rings
+        DrawSoundRings(Localorigin, view_matrix);
     }
 
-    // Out of FOV Arrows: renderizar con prevención de superposición
-    if (g_Settings.esp.outOfFovArrows) {
-        DrawAllOutOfFovArrows();
+    // Indicador de penetración en la mira (auto-wall)
+    if (wantPenInd) {
+        DrawPenetrationIndicator(Localorigin, localViewAngles, espWeaponId);
     }
-
-    // Sound ESP: draw all active footstep rings
-    DrawSoundRings(Localorigin, view_matrix);
 
     // ESP de C4 plantada
-    if (g_Settings.esp.plantedC4) {
+    if (wantC4) {
         PlantedC4ESP(mem, client, view_matrix, currentTime);
     }
 }
@@ -1428,14 +1656,16 @@ void ESP(Memory& mem, uintptr_t client) {
 void DroppedWeaponESP(Memory& mem, uintptr_t client) {
     if (!g_Settings.esp.droppedWeapon || !IsInGame(mem, client)) return;
 
-    view_matrix_t view_matrix = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
-    uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+    // ~960 entity slots scanned per call: run at ~20Hz instead of every
+    // frame — dropped weapons don't need 60fps updates to look right.
+    static int s_frame = 0;
+    if ((s_frame++ % 3) != 0) return;
+
+    view_matrix_t view_matrix = GameGlobals::GetViewMatrix(mem, client);
+    uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
 
     for (int i = ESPConstants::ENTITY_SEARCH_START; i < ESPConstants::ENTITY_SEARCH_END_ITEMS; i++) {
-        uintptr_t itemEntityListEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((i & 0x7FFF) >> 9) + 16);
-        if (!itemEntityListEntry) continue;
-
-        uintptr_t itemEntity = mem.Read<uintptr_t>(itemEntityListEntry + 0x70 * (i & 0x1FF));
+        uintptr_t itemEntity = EntityList::GetEntity(mem, entity_list, i);
         if (!itemEntity) continue;
 
         uintptr_t itemEntityNode = mem.Read<uintptr_t>(itemEntity + offset::m_pGameSceneNode);
@@ -1459,9 +1689,6 @@ void DroppedWeaponESP(Memory& mem, uintptr_t client) {
         uint16_t itemDefinitionIndex = mem.Read<uint16_t>(
             itemEntity + offset::m_AttributeManager + offset::m_Item + offset::m_iItemDefinitionIndex
         );
-
-        // Saltar C4, tiene su propio ESP
-        if (itemDefinitionIndex == 49) continue;
 
         // Buscar en IndexToWeapon
         auto it = IndexToWeapon.find(itemDefinitionIndex);

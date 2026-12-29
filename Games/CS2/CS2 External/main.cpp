@@ -74,6 +74,7 @@
 
 // Core includes
 #include "cs/auth/auth.h"
+#include "cs/game_globals.h"
 #include "cs/offsets/offsets.h"
 #include "cs/memory/memory.h"
 #include "cs/render/render.h"
@@ -232,12 +233,14 @@ namespace AnimationHelper {
 // ============================================================================
 namespace Overlay {
     void DrawAimbotFOV() {
-        if (!g_Settings.aimbot.drawFov || !IsCheckboxFeatureActive("Aimbot") || IsCheckboxFeatureActive("Semi-Rage"))
+        // Draw whenever the Enable checkbox is on — the keybind only gates
+        // whether the aimbot actually aims, not whether its FOV is visible.
+        if (!g_Settings.aimbot.drawFov || !g_Settings.aimbot.enabled || IsCheckboxFeatureActive("Semi-Rage"))
             return;
 
         float fovRadius = g_Settings.aimbot.fov;
         if (client && offset::dwLocalPlayerPawn) {
-            uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+            uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
             if (localPawn) {
                 uint16_t weaponId = GetCurrentWeaponIndex(mem, client, localPawn);
                 fovRadius = g_Settings.aimbot.GetEffectiveFov(weaponId);
@@ -295,7 +298,7 @@ namespace Overlay {
 
         if (!shouldDraw && g_Settings.crosshair.forceSniperCrosshair
             && offset::dwLocalPlayerPawn && offset::m_bIsScoped) {
-            uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+            uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
             if (localPawn) {
                 bool isScoped = mem.Read<bool>(localPawn + offset::m_bIsScoped);
                 if (!isScoped) {
@@ -495,7 +498,17 @@ namespace Init {
 
         for (const auto& t : threads) {
             printf("[DEBUG] Starting thread: %s\n", t.name);
-            std::thread(t.func, std::ref(mem), client).detach();
+            // Wrap in try/catch: an exception escaping a std::thread calls
+            // std::terminate -> silent ExitProcess. Swallowing it here keeps
+            // the rest of the cheat alive if one feature throws.
+            std::thread([func = t.func, name = t.name]() {
+                try {
+                    func(mem, client);
+                }
+                catch (...) {
+                    printf("[DEBUG] Thread %s terminated by unhandled exception\n", name);
+                }
+            }).detach();
             printf("[DEBUG] Thread %s started\n", t.name);
         }
         printf("[DEBUG] All threads started successfully\n");
@@ -620,10 +633,18 @@ INT APIENTRY WinMain(HINSTANCE instance, HINSTANCE, PSTR, INT cmdShow) {
     auto g_FrameStart = std::chrono::high_resolution_clock::now();
 
     bool running = true;
+    int gameMissFrames = 0;
     while (running) {
         if (!GameMonitor::IsGameRunning()) {
-            running = false;
-            break;
+            // Grace period: only exit after ~2s of consecutive misses so a
+            // transient enumeration glitch can't shut the overlay down.
+            if (++gameMissFrames > 120) {
+                running = false;
+                break;
+            }
+        }
+        else {
+            gameMissFrames = 0;
         }
 
         MSG msg;
@@ -679,7 +700,7 @@ INT APIENTRY WinMain(HINSTANCE instance, HINSTANCE, PSTR, INT cmdShow) {
 
         int ping = 0;
         if (featuresActive) {
-            uintptr_t localPlayerController = mem.Read<uintptr_t>(client + offset::dwLocalPlayerController);
+            uintptr_t localPlayerController = GameGlobals::GetLocalController(mem, client);
             if (localPlayerController)
                 ping = mem.Read<int>(localPlayerController + offset::m_iPing);
         }

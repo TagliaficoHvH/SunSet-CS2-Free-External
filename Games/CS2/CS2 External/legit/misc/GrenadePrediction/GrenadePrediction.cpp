@@ -8,35 +8,26 @@
 #include <Windows.h>
 
 #include "../../../cs/offsets/offsets.h"
-#include "../../../cs/weapon_index.h"
+#include "../../../cs/entity_list.h"
+#include "../../../cs/game_globals.h"
 #include "../../../cs/vectors/vector.h"
+#include "../../vischeck/vischeck_manager.h"
+#include "grenade_sim.h"
 
-static constexpr float CS_GRAVITY = 800.0f;
-static constexpr float CS_TICK_INTERVAL = 1.0f / 64.0f;
-
-struct GrenadePhysics {
-    float speed;
-    float gravity;
-    float bounce;
-    float friction;
-};
-
-static GrenadePhysics GetGrenadePhysics(GrenadeType type)
+static grenadesim::Type ToSimType(GrenadeType type)
 {
     switch (type) {
-    case GRENADE_HE:      return { 1760.0f, 800.0f, 0.45f, 0.4f };
-    case GRENADE_FLASH:   return { 1760.0f, 800.0f, 0.45f, 0.4f };
-    case GRENADE_SMOKE:   return { 1500.0f, 800.0f, 0.45f, 0.4f };
-    case GRENADE_MOLOTOV: return { 1300.0f, 800.0f, 0.45f, 0.4f };
-    case GRENADE_DECOY:   return { 1760.0f, 800.0f, 0.45f, 0.4f };
-    case GRENADE_INC:     return { 1300.0f, 800.0f, 0.45f, 0.4f };
-    default:              return { 1500.0f, 800.0f, 0.45f, 0.4f };
+    case GRENADE_HE:      return grenadesim::Type::HE;
+    case GRENADE_FLASH:   return grenadesim::Type::FLASH;
+    case GRENADE_SMOKE:   return grenadesim::Type::SMOKE;
+    case GRENADE_MOLOTOV: return grenadesim::Type::MOLOTOV;
+    case GRENADE_DECOY:   return grenadesim::Type::DECOY;
+    case GRENADE_INC:     return grenadesim::Type::INC;
+    default:              return grenadesim::Type::NONE;
     }
 }
 
-static GrenadeInfo g_prediction{};
-
-static uint16_t GetGrenadeTypeFromWeapon(uint16_t weaponId)
+static GrenadeType GetGrenadeTypeFromWeapon(uint16_t weaponId)
 {
     switch (weaponId) {
     case 43: return GRENADE_FLASH;
@@ -62,8 +53,21 @@ static Vector3 AngleToDirection(const Vector3& angles)
     );
 }
 
-static Vector3 CalculateThrowVelocity(const Vector3& viewAngles, float throwStrength, const Vector3& playerVelocity)
+static Vector3 CalculateThrowVelocity(const Vector3& viewAngles, float throwStrength,
+                                      const Vector3& playerVelocity, Vector3* outDir)
 {
+    // CS2 native release law (transcribed from the server binary):
+    //   factor = 0.3 + 0.7 * strength  (snapped to 0.65 near strength 0.5)
+    //   speed  = 675 * factor           (675 = 750 * 0.9, vdata throw velocity)
+    //   pitch  = eyePitch - (90 - |eyePitch|) * 10/90   (piecewise +10 deg bias)
+    //   yaw    = eyeYaw, unchanged
+    float s = throwStrength;
+    if (s < 0.0f) s = 0.0f;
+    if (s > 1.0f) s = 1.0f;
+    float factor = 0.3f + 0.7f * s;
+    if (std::fabs(s - 0.5f) <= 0.1f) factor = 0.65f;
+    float speed = 675.0f * factor;
+
     Vector3 adj = viewAngles;
 
     if (adj.x < -89.0f)
@@ -74,8 +78,9 @@ static Vector3 CalculateThrowVelocity(const Vector3& viewAngles, float throwStre
     adj.x -= (90.0f - std::fabs(adj.x)) * 10.0f / 90.0f;
 
     Vector3 dir = AngleToDirection(adj);
+    if (outDir) *outDir = dir;
 
-    Vector3 vel = dir * ((throwStrength * 0.7f + 0.3f) * 1115.0f);
+    Vector3 vel = dir * speed;
 
     vel.x += playerVelocity.x * 1.25f;
     vel.y += playerVelocity.y * 1.25f;
@@ -84,28 +89,70 @@ static Vector3 CalculateThrowVelocity(const Vector3& viewAngles, float throwStre
     return vel;
 }
 
+static GrenadeInfo g_prediction{};
+
 static void SetActive(bool active)
 {
     std::lock_guard<std::mutex> lock(g_prediction.mtx);
     g_prediction.active = active;
 }
 
+namespace {
+
+    // Quantized signature of the throw inputs; used to skip re-simulation
+    // when nothing changed between frames.
+    struct ThrowSignature {
+        GrenadeType type;
+        float throwStrength;
+        float pitch, yaw;
+        float ox, oy, oz;
+        float vx, vy, vz;
+        bool operator==(const ThrowSignature& o) const {
+            return type == o.type &&
+                std::fabs(throwStrength - o.throwStrength) < 0.001f &&
+                std::fabs(pitch - o.pitch) < 0.01f &&
+                std::fabs(yaw - o.yaw) < 0.01f &&
+                std::fabs(ox - o.ox) < 0.5f &&
+                std::fabs(oy - o.oy) < 0.5f &&
+                std::fabs(oz - o.oz) < 0.5f &&
+                std::fabs(vx - o.vx) < 1.0f &&
+                std::fabs(vy - o.vy) < 1.0f &&
+                std::fabs(vz - o.vz) < 1.0f;
+        }
+    };
+}
+
 void UpdateGrenadePrediction(Memory& mem, std::uintptr_t client)
 {
     using namespace std::chrono_literals;
+
+    ThrowSignature lastSig{};
+    bool hasLastSig = false;
+    auto lastSimTime = std::chrono::steady_clock::time_point{};
 
     while (true) {
         auto& s = g_Settings.grenadePred;
 
         if (!s.enabled) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(50ms);
             continue;
         }
 
-        uintptr_t localAddr = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+        // Keep the collision map up to date even if the ESP thread is idle
+        // (throttled: the map name is only re-read a few times per second).
+        static auto lastVisUpdate = std::chrono::steady_clock::time_point{};
+        auto now = std::chrono::steady_clock::now();
+        if (now - lastVisUpdate > std::chrono::milliseconds(250)) {
+            lastVisUpdate = now;
+            VisCheck_Update(mem, client);
+        }
+
+        uintptr_t localAddr = GameGlobals::GetLocalPawn(mem, client);
         if (!localAddr) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(10ms);
             continue;
         }
@@ -113,6 +160,7 @@ void UpdateGrenadePrediction(Memory& mem, std::uintptr_t client)
         int hp = mem.Read<int>(localAddr + offset::m_iHealth);
         if (hp <= 0) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(50ms);
             continue;
         }
@@ -120,6 +168,7 @@ void UpdateGrenadePrediction(Memory& mem, std::uintptr_t client)
         uintptr_t weaponServices = mem.Read<uintptr_t>(localAddr + offset::m_pWeaponServices);
         if (!weaponServices) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(10ms);
             continue;
         }
@@ -127,37 +176,33 @@ void UpdateGrenadePrediction(Memory& mem, std::uintptr_t client)
         uint32_t activeWeaponHandle = mem.Read<uint32_t>(weaponServices + offset::m_hActiveWeapon);
         if (!activeWeaponHandle || activeWeaponHandle == 0xFFFFFFFF) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(10ms);
             continue;
         }
 
-        uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
         if (!entity_list) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(10ms);
             continue;
         }
 
-        uint32_t weaponIndex = activeWeaponHandle & 0x7FF;
-        uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 0x8 * (weaponIndex >> 9) + 16);
-        if (!listEntry) {
-            SetActive(false);
-            std::this_thread::sleep_for(10ms);
-            continue;
-        }
-
-        uintptr_t weapon = mem.Read<uintptr_t>(listEntry + 0x70 * (weaponIndex & 0x1FF));
+        uintptr_t weapon = EntityList::GetEntityFromHandle(mem, entity_list, activeWeaponHandle);
         if (!weapon) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(10ms);
             continue;
         }
 
         uint16_t weaponIdx = mem.Read<uint16_t>(weapon + offset::m_AttributeManager + offset::m_Item + offset::m_iItemDefinitionIndex);
-        GrenadeType gType = static_cast<GrenadeType>(GetGrenadeTypeFromWeapon(weaponIdx));
+        GrenadeType gType = GetGrenadeTypeFromWeapon(weaponIdx);
 
         if (gType == GRENADE_NONE) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(10ms);
             continue;
         }
@@ -171,11 +216,18 @@ void UpdateGrenadePrediction(Memory& mem, std::uintptr_t client)
             shouldPredict = holdingMouse;
         }
         else if (s.mode == 1) {
-            shouldPredict = holdingMouse && ((GetAsyncKeyState(s.key) & 0x8000) != 0);
+            // Hold mode with no key bound behaves like "always" so the
+            // feature works without extra configuration.
+            shouldPredict = holdingMouse &&
+                (s.key == ImGuiKey_None || (GetAsyncKeyState(s.key) & 0x8000) != 0);
+        }
+        else {
+            shouldPredict = holdingMouse;
         }
 
         if (!shouldPredict) {
             SetActive(false);
+            hasLastSig = false;
             std::this_thread::sleep_for(10ms);
             continue;
         }
@@ -189,71 +241,89 @@ void UpdateGrenadePrediction(Memory& mem, std::uintptr_t client)
         Vector3 angles = mem.Read<Vector3>(localAddr + offset::m_angEyeAngles);
         Vector3 velocity = mem.Read<Vector3>(localAddr + offset::m_vecVelocity);
 
-        Vector3 throwVel = CalculateThrowVelocity(angles, throwStrength, velocity);
+        ThrowSignature sig{ gType, throwStrength, angles.x, angles.y,
+                            origin.x, origin.y, origin.z,
+                            velocity.x, velocity.y, velocity.z };
 
-        GrenadePhysics phys = GetGrenadePhysics(gType);
-
-        Vector3 pos = startPos;
-        Vector3 vel = throwVel;
-        float dt = CS_TICK_INTERVAL;
-        int maxSteps = static_cast<int>(3.0f / dt);
-        float groundZ = origin.z - 1.0f;
-
-        std::vector<Vector3> localPath;
-        localPath.reserve(maxSteps);
-
-        int bounceCount = 0;
-        constexpr int INTERP_STEPS = 10;
-
-        for (int step = 0; step < maxSteps && bounceCount < 10; step++) {
-            localPath.push_back(pos);
-
-            vel.z -= phys.gravity * dt;
-            Vector3 nextPos = pos + (vel * dt);
-            bool collided = false;
-
-            for (int i = 1; i <= INTERP_STEPS; i++) {
-                float t = static_cast<float>(i) / INTERP_STEPS;
-                Vector3 interp = pos + (nextPos - pos) * t;
-
-                if (interp.z <= groundZ) {
-                    localPath.push_back(interp);
-
-                    Vector3 surfaceNormal(0.0f, 0.0f, 1.0f);
-                    float normVel = vel.x * surfaceNormal.x + vel.y * surfaceNormal.y + vel.z * surfaceNormal.z;
-                    Vector3 velNorm = surfaceNormal * normVel;
-                    Vector3 velTang = vel - velNorm;
-                    velNorm = velNorm * (-phys.bounce);
-                    velTang = velTang * phys.friction;
-                    vel = velNorm + velTang;
-
-                    pos = interp + surfaceNormal * 2.0f;
-                    collided = true;
-                    bounceCount++;
-                    break;
-                }
-            }
-
-            if (!collided) {
-                pos = nextPos;
-            }
-
-            float speed = std::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
-            if (speed < 0.1f) {
-                if (pos.z <= groundZ + 1.0f)
-                    break;
-            }
+        // Skip re-simulation when the throw inputs haven't meaningfully changed.
+        if (hasLastSig && sig == lastSig) {
+            SetActive(true);
+            std::this_thread::sleep_for(std::chrono::microseconds(2000));
+            continue;
         }
 
-        if (pos.z > groundZ) {
-            localPath.push_back(pos);
+        // Throttle: a full sim costs ~190 raycasts against the map mesh —
+        // on huge maps (cache/inferno) re-simming every input change tanks
+        // FPS. 30 Hz is plenty for a prediction line.
+        auto simNow = std::chrono::steady_clock::now();
+        if (hasLastSig && simNow - lastSimTime < std::chrono::milliseconds(33)) {
+            SetActive(true);
+            std::this_thread::sleep_for(std::chrono::microseconds(2000));
+            continue;
         }
+        lastSig = sig;
+        hasLastSig = true;
+        lastSimTime = simNow;
+
+        Vector3 throwDir;
+        Vector3 throwVel = CalculateThrowVelocity(angles, throwStrength, velocity, &throwDir);
+
+        bool useMap = VisCheck_HasMap();
+        float fallbackGroundZ = origin.z - 1.0f;
+
+        // Native spawn law: the source point is the eye position with z
+        // lowered by 12 * (1 - strength); a 22u forward sweep with a small
+        // hull then places the nade 6u before the sweep end (~16u ahead
+        // when unobstructed).
+        float sClamped = throwStrength;
+        if (sClamped < 0.0f) sClamped = 0.0f;
+        if (sClamped > 1.0f) sClamped = 1.0f;
+        Vector3 spawnSrc = startPos;
+        spawnSrc.z -= 12.0f * (1.0f - sClamped);
+
+        unsigned long long skipMeshes = grenadesim::ProjectileSkipMaskForMap(VisCheck_GetCurrentMap());
+        float clipEdge = grenadesim::ProjectileClipEdgeForMap(VisCheck_GetCurrentMap());
+
+        float fwdDist = 16.0f;
+        if (useMap) {
+            float hit = 0.0f;
+            Vector3 hitN;
+            if (VisCheck_Raycast(spawnSrc, throwDir, 22.0f, hit, &hitN, nullptr, skipMeshes, clipEdge) && hit < 22.0f)
+                fwdDist = (std::max)(0.0f, hit - 6.0f);
+        }
+        Vector3 spawnPos = spawnSrc + (throwDir * fwdDist);
+
+        grenadesim::SimResult sim = grenadesim::Simulate(
+            spawnPos, throwVel, ToSimType(gType), useMap, fallbackGroundZ, skipMeshes, clipEdge);
 
         {
             std::lock_guard<std::mutex> lock(g_prediction.mtx);
-            g_prediction.path = std::move(localPath);
+            g_prediction.path = std::move(sim.path);
+            g_prediction.bounceIndices = std::move(sim.bounceIndices);
+            g_prediction.detonationPos = sim.detonationPos;
+            g_prediction.detonationTime = sim.detonationTime;
+            g_prediction.hasDetonation = sim.hasDetonation;
+            g_prediction.detonationIsIgnite = sim.detonationIsIgnite;
             g_prediction.type = gType;
             g_prediction.active = true;
+
+            // Diagnostics
+            g_prediction.dbgStrength = throwStrength;
+            g_prediction.dbgSpeed = grenadesim::VecLen(throwVel);
+            g_prediction.dbgSpawn = spawnPos;
+            g_prediction.dbgAngles = angles;
+            g_prediction.dbgMap = useMap;
+            g_prediction.dbgMesh = sim.firstCollisionMesh;
+            g_prediction.dbgPathSize = static_cast<int>(g_prediction.path.size());
+            g_prediction.dbgApex = spawnPos;
+            for (const auto& p : g_prediction.path)
+                if (p.z > g_prediction.dbgApex.z) g_prediction.dbgApex = p;
+            g_prediction.dbgHasBounce = !g_prediction.bounceIndices.empty();
+            if (g_prediction.dbgHasBounce) {
+                int bi = g_prediction.bounceIndices.front();
+                if (bi >= 0 && bi < static_cast<int>(g_prediction.path.size()))
+                    g_prediction.dbgFirstBounce = g_prediction.path[bi];
+            }
         }
 
         std::this_thread::sleep_for(std::chrono::microseconds(1000));
@@ -263,17 +333,41 @@ void UpdateGrenadePrediction(Memory& mem, std::uintptr_t client)
 void RenderGrenadePrediction(Memory& mem, std::uintptr_t client)
 {
     std::vector<Vector3> localPath;
+    std::vector<int> localBounces;
+    Vector3 localDetPos{};
+    float localDetTime = 0.0f;
+    bool localHasDet = false;
+    bool localDetIgnite = false;
     GrenadeType localType = GRENADE_NONE;
+    float dbgStrength = 0.0f, dbgSpeed = 0.0f;
+    Vector3 dbgSpawn{}, dbgAngles{}, dbgApex{}, dbgFirstBounce{};
+    bool dbgHasBounce = false, dbgMap = false;
+    int dbgPathSize = 0, dbgMesh = -1;
 
     {
         std::lock_guard<std::mutex> lock(g_prediction.mtx);
         if (!g_prediction.active || g_prediction.path.empty())
             return;
         localPath = g_prediction.path;
+        localBounces = g_prediction.bounceIndices;
+        localDetPos = g_prediction.detonationPos;
+        localDetTime = g_prediction.detonationTime;
+        localHasDet = g_prediction.hasDetonation;
+        localDetIgnite = g_prediction.detonationIsIgnite;
         localType = g_prediction.type;
+        dbgStrength = g_prediction.dbgStrength;
+        dbgSpeed = g_prediction.dbgSpeed;
+        dbgSpawn = g_prediction.dbgSpawn;
+        dbgAngles = g_prediction.dbgAngles;
+        dbgApex = g_prediction.dbgApex;
+        dbgFirstBounce = g_prediction.dbgFirstBounce;
+        dbgHasBounce = g_prediction.dbgHasBounce;
+        dbgMap = g_prediction.dbgMap;
+        dbgPathSize = g_prediction.dbgPathSize;
+        dbgMesh = g_prediction.dbgMesh;
     }
 
-    view_matrix_t viewMatrix = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
+    view_matrix_t viewMatrix = GameGlobals::GetViewMatrix(mem, client);
     auto draw = ImGui::GetBackgroundDrawList();
 
     ImU32 pathColor;
@@ -287,24 +381,18 @@ void RenderGrenadePrediction(Memory& mem, std::uintptr_t client)
     default:              pathColor = IM_COL32(255, 255, 255, 220); break;
     }
 
-    // Detect bounce points: dz goes from negative (descending) to positive (ascending)
-    std::vector<int> bounceIndices;
-    for (size_t i = 2; i < localPath.size(); i++) {
-        float dzPrev = localPath[i - 1].z - localPath[i - 2].z;
-        float dzCurr = localPath[i].z - localPath[i - 1].z;
-        if (dzPrev < -2.0f && dzCurr > 2.0f) {
-            bounceIndices.push_back(static_cast<int>(i - 1));
-        }
-    }
-
     ImU32 bounceColor = IM_COL32(255, 255, 255, 255);
     ImU32 landingColor = IM_COL32(0, 255, 100, 220);
+    ImU32 detColor = IM_COL32(255, 60, 60, 230);
+
+    // Fast lookup: is this path index a bounce point?
+    auto isBounce = [&](int idx) {
+        for (int b : localBounces) if (b == idx) return true;
+        return false;
+    };
 
     ImVec2 prevScreen;
     bool hasPrev = false;
-    int bounceIdx = -1;
-    if (!bounceIndices.empty())
-        bounceIdx = bounceIndices[0];
     Vector3 lastValid;
 
     for (size_t i = 0; i < localPath.size(); i++) {
@@ -315,28 +403,23 @@ void RenderGrenadePrediction(Memory& mem, std::uintptr_t client)
         }
 
         ImVec2 cur(wts.x, wts.y);
-        bool afterBounce = (bounceIdx >= 0 && static_cast<int>(i) > bounceIdx);
+        bool bounced = isBounce(static_cast<int>(i));
 
         if (hasPrev) {
-            ImU32 col;
-            float thick;
-            if (afterBounce) {
-                col = landingColor;
-                thick = 3.5f;
-            } else {
-                col = pathColor;
-                thick = 2.0f;
-            }
+            // Segment after the last bounce is the "landing" portion.
+            bool afterFirstBounce = !localBounces.empty() && static_cast<int>(i) > localBounces.front();
+            ImU32 col = afterFirstBounce ? landingColor : pathColor;
+            float thick = afterFirstBounce ? 3.0f : 2.0f;
             draw->AddLine(prevScreen, cur, col, thick);
         }
 
-        if (bounceIdx >= 0 && static_cast<int>(i) == bounceIdx) {
+        if (bounced) {
+            draw->AddCircle(ImVec2(cur.x, cur.y), 10.0f, bounceColor, 0, 2.0f);
             draw->AddLine(ImVec2(cur.x - 6, cur.y - 6), ImVec2(cur.x + 6, cur.y + 6), bounceColor, 2.5f);
             draw->AddLine(ImVec2(cur.x + 6, cur.y - 6), ImVec2(cur.x - 6, cur.y + 6), bounceColor, 2.5f);
-            draw->AddCircle(ImVec2(cur.x, cur.y), 10.0f, bounceColor, 0, 2.0f);
-        } else if (i % 12 == 0) {
-            draw->AddCircleFilled(ImVec2(cur.x, cur.y), afterBounce ? 4.0f : 3.0f,
-                afterBounce ? landingColor : pathColor);
+        }
+        else if (i % 12 == 0) {
+            draw->AddCircleFilled(ImVec2(cur.x, cur.y), 3.0f, pathColor);
         }
 
         prevScreen = cur;
@@ -352,13 +435,50 @@ void RenderGrenadePrediction(Memory& mem, std::uintptr_t client)
             (landingColor & 0x00FFFFFF) | (80 << 24), 0, 1.5f);
     }
 
-    // Draw predicted landing text after last bounce
-    if (bounceIdx >= 0 && lastValid.IsValid()) {
-        Vector3 endText = lastValid.WTS(viewMatrix);
-        if (endText.IsValid() && endText.z >= 0.01f) {
-            char label[32];
-            snprintf(label, sizeof(label), "Landing");
-            draw->AddText(ImVec2(endText.x - 28, endText.y + 18), landingColor, label);
+    // Detonation / ignition marker.
+    if (localHasDet) {
+        Vector3 det = localDetPos.WTS(viewMatrix);
+        if (det.IsValid() && det.z >= 0.01f) {
+            ImVec2 c(det.x, det.y);
+            draw->AddCircle(c, 9.0f, detColor, 0, 2.5f);
+            draw->AddCircleFilled(c, 4.5f, detColor);
+            draw->AddCircle(c, 15.0f, (detColor & 0x00FFFFFF) | (70 << 24), 0, 1.5f);
+
+            char label[48];
+            if (grenadesim::IsTimedFuse(ToSimType(localType))) {
+                snprintf(label, sizeof(label), "BOOM %.1fs", localDetTime);
+            }
+            else if (grenadesim::IsFire(ToSimType(localType))) {
+                snprintf(label, sizeof(label), localDetIgnite ? "IGNITE" : "DUD");
+            }
+            else {
+                snprintf(label, sizeof(label), "LAND");
+            }
+            draw->AddText(ImVec2(det.x - 24, det.y + 18), detColor, label);
         }
+    }
+
+    // ---- Temporary diagnostics (remove once the trajectory bug is fixed) ----
+    {
+        const ImU32 dbgCol = IM_COL32(140, 255, 90, 255);
+        const ImU32 dbgShadow = IM_COL32(0, 0, 0, 220);
+        char buf[256];
+        float y = 380.0f;
+        auto dbgLine = [&](const char* text) {
+            draw->AddText(ImVec2(22, y + 1), dbgShadow, text);
+            draw->AddText(ImVec2(20, y), dbgCol, text);
+            y += 15.0f;
+        };
+        snprintf(buf, sizeof(buf),
+            "str=%.2f spd=%.0f map=%d pts=%d bm=%d",
+            dbgStrength, dbgSpeed, dbgMap ? 1 : 0, dbgPathSize, dbgMesh);
+        dbgLine(buf);
+        snprintf(buf, sizeof(buf), "spawn=(%.0f %.0f %.0f) apexZ=%.0f",
+            dbgSpawn.x, dbgSpawn.y, dbgSpawn.z, dbgApex.z);
+        dbgLine(buf);
+        snprintf(buf, sizeof(buf), "ang=(%.1f %.1f) bounce1=(%.0f %.0f %.0f)",
+            dbgAngles.x, dbgAngles.y,
+            dbgFirstBounce.x, dbgFirstBounce.y, dbgFirstBounce.z);
+        dbgLine(buf);
     }
 }

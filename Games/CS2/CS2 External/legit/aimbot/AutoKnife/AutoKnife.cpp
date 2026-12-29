@@ -3,6 +3,8 @@
 #include "../../../cs/settings/Settings.h"
 #include "../../../cs/settings/CheckboxKeybinds.h"
 #include "../../../cs/offsets/offsets.h"
+#include "../../../cs/entity_list.h"
+#include "../../../cs/game_globals.h"
 #include "../../../Core/AppState.h"
 #include "../../../cs/vectors/vector.h"
 
@@ -50,7 +52,7 @@ void HandleAutoKnife(Memory& mem, std::uintptr_t client) {
             continue;
         }
 
-        uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+        uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
         if (!localPawn) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
@@ -69,7 +71,7 @@ void HandleAutoKnife(Memory& mem, std::uintptr_t client) {
             continue;
         }
 
-        uintptr_t entityList = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        uintptr_t entityList = GameGlobals::GetEntityList(mem, client);
         if (!entityList) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
@@ -85,8 +87,7 @@ void HandleAutoKnife(Memory& mem, std::uintptr_t client) {
         // Method 1: Engine crosshair entity index check (fast raytrace)
         int crosshairId = mem.Read<int>(localPawn + offset::m_iIDEntIndex);
         if (crosshairId >= 0) {
-            uintptr_t listEntry = mem.Read<uintptr_t>(entityList + 0x8 * (crosshairId >> 9) + 0x10);
-            uintptr_t targetEntity = mem.Read<uintptr_t>(listEntry + 0x70 * (crosshairId & 0x1FF));
+            uintptr_t targetEntity = EntityList::GetEntity(mem, entityList, crosshairId);
             if (targetEntity) {
                 int targetTeam = mem.Read<int>(targetEntity + offset::m_iTeamNum);
                 int targetHealth = mem.Read<int>(targetEntity + offset::m_iHealth);
@@ -121,24 +122,14 @@ void HandleAutoKnife(Memory& mem, std::uintptr_t client) {
 
         // Method 2: Entity proximity scan if crosshair isn't directly hovered
         if (!targetFound) {
-            view_matrix_t viewMatrix = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
+            view_matrix_t viewMatrix = GameGlobals::GetViewMatrix(mem, client);
             const Vector3 screenCenter(g_Settings.screen.width * 0.5f, g_Settings.screen.height * 0.5f, 0.0f);
 
             for (int i = 1; i <= 64; ++i) {
-                uintptr_t listEntry = mem.Read<uintptr_t>(entityList + 0x8 * (i >> 9) + 0x10);
-                if (!listEntry) continue;
-
-                uintptr_t controller = mem.Read<uintptr_t>(listEntry + 0x70 * (i & 0x1FF));
+                uintptr_t controller = EntityList::GetEntity(mem, entityList, i);
                 if (!controller) continue;
 
-                uint32_t pawnHandle = mem.Read<uint32_t>(controller + offset::m_hPlayerPawn);
-                if (!pawnHandle || pawnHandle == 0xFFFFFFFF) continue;
-
-                int pawnIndex = pawnHandle & 0x1FF;
-                uintptr_t pawnListEntry = mem.Read<uintptr_t>(entityList + 0x8 * ((pawnHandle & 0x7FFF) >> 9) + 0x10);
-                if (!pawnListEntry) continue;
-
-                uintptr_t enemyPawn = mem.Read<uintptr_t>(pawnListEntry + 0x70 * pawnIndex);
+                uintptr_t enemyPawn = EntityList::GetPawnFromController(mem, entityList, controller);
                 if (!enemyPawn || enemyPawn == localPawn) continue;
 
                 int enemyHealth = mem.Read<int>(enemyPawn + offset::m_iHealth);

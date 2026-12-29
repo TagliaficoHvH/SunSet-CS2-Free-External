@@ -74,7 +74,7 @@ int GetVisualsSubtab()
 
 void DrawVisualsPage()
 {
-    constexpr const char* subtabs[] = { "ESP", "Chams", "Radar", "Crosshair", "Effects", "World" };
+    constexpr const char* subtabs[] = { "ESP", "Chams", "Radar & Crosshair", "Auto-Wall", "Effects", "World" };
     ui::SubTabs("Visuals subtabs", &s_visuals_selected_subtab, subtabs, IM_ARRAYSIZE(subtabs), g_menu_accent);
 
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(10.0f, 1.0f));
@@ -100,11 +100,6 @@ void DrawVisualsPage()
             ui::Checkbox("3D Box", &g_Settings.esp.box3D, g_menu_accent);
             ui::SliderFloat("3D box thickness", &g_Settings.esp.box3DThickness, 1.0f, 5.0f, g_menu_accent, "%.1f");
             ui::Checkbox("Visible check", &g_Settings.esp.visibleCheck, g_menu_accent);
-            if (g_Settings.esp.visibleCheck) {
-                RenderVisCheckMapControl("esp");
-                EspColorControl("Visible color", g_Settings.esp.visibleBoxColor,
-                    g_Settings.esp.colorModeVisibleBox, g_Settings.esp.speedVisibleBox, g_menu_accent);
-            }
             ui::Checkbox("Skeleton", &g_Settings.esp.skeleton, g_menu_accent);
             ui::SliderFloat("Skeleton thickness", &g_Settings.esp.skeletonLineThickness, 1.0f, 5.0f, g_menu_accent, "%.1f");
             ui::Checkbox("Draw backtrack", &g_Settings.backtrack.drawSkeleton, g_menu_accent);
@@ -164,6 +159,8 @@ void DrawVisualsPage()
 
             ImGui::TableSetColumnIndex(1);
             BeginCard("##esp_colors", "ESP Colors", SidebarIcon::Visuals, ImVec2(0.0f, 0.0f));
+            EspColorControl("Visible color", g_Settings.esp.visibleBoxColor,
+                g_Settings.esp.colorModeVisibleBox, g_Settings.esp.speedVisibleBox, g_menu_accent);
             EspColorControl("Skeleton", g_Settings.esp.skeletonColor,
                 g_Settings.esp.colorModeSkeleton, g_Settings.esp.speedSkeleton, g_menu_accent);
             EspColorControl("Box", g_Settings.esp.boxColor,
@@ -198,6 +195,10 @@ void DrawVisualsPage()
             }
             ui::SliderFloat("Visible alpha", &g_Settings.chams.visibleAlpha, 0.0f, 1.0f, g_menu_accent, "%.2f");
             ui::SliderFloat("Occluded alpha", &g_Settings.chams.occludedAlpha, 0.0f, 1.0f, g_menu_accent, "%.2f");
+            ui::Checkbox("Wallbang chams", &g_Settings.chams.wallbangChams, g_menu_accent);
+            if (g_Settings.chams.wallbangChams) {
+                ui::SliderFloat("Wallbang alpha", &g_Settings.chams.wallbangAlpha, 0.0f, 1.0f, g_menu_accent, "%.2f");
+            }
             ui::Checkbox("Smooth transition", &g_Settings.chams.smoothTransition, g_menu_accent);
             if (g_Settings.chams.smoothTransition) {
                 ui::SliderFloat("Transition speed", &g_Settings.chams.transitionSpeed, 2.0f, 30.0f, g_menu_accent, "%.1f");
@@ -210,6 +211,9 @@ void DrawVisualsPage()
                 g_Settings.chams.colorModeVisible, g_Settings.chams.speedVisible, g_menu_accent);
             EspColorControl("Occluded color", g_Settings.chams.occludedColor,
                 g_Settings.chams.colorModeOccluded, g_Settings.chams.speedOccluded, g_menu_accent);
+            if (g_Settings.chams.wallbangChams) {
+                ColorPickerRGB("Wallbang color", g_Settings.chams.wallbangColor, g_menu_accent);
+            }
             EndCard(1);
         }
         else if (s_visuals_selected_subtab == 2)
@@ -219,9 +223,8 @@ void DrawVisualsPage()
             ui::Checkbox("Show teammates", &g_Settings.radar.showTeammates, g_menu_accent);
             ui::Checkbox("Show enemies", &g_Settings.radar.showEnemies, g_menu_accent);
             EndCard(0);
-        }
-        else if (s_visuals_selected_subtab == 3)
-        {
+
+            ImGui::TableSetColumnIndex(1);
             BeginCard("##crosshair", "Crosshair", SidebarIcon::Visuals, ImVec2(0.0f, col_height));
             ui::Checkbox("Enable", &g_Settings.crosshair.enabled, g_menu_accent);
             ui::Checkbox("Force sniper crosshair", &g_Settings.crosshair.forceSniperCrosshair, g_menu_accent);
@@ -230,7 +233,33 @@ void DrawVisualsPage()
             ColorPickerRGB("Color", g_Settings.crosshair.crosshairColor, g_menu_accent);
             ui::Combo("Color mode", &g_Settings.crosshair.crosshairColorMode, ColorModes(), ColorModeCount, g_menu_accent);
             ui::SliderFloat("Color speed", &g_Settings.crosshair.crosshairColorSpeed, 0.1f, 5.0f, g_menu_accent, "%.1f");
+            EndCard(1);
+        }
+        else if (s_visuals_selected_subtab == 3)
+        {
+            BeginCard("##esp_autowall", "Auto-Wall ESP", SidebarIcon::Visuals, ImVec2(0.0f, col_height));
+            ui::Checkbox("Wallbang ESP", &g_Settings.esp.wallbangEsp, g_menu_accent);
+            if (g_Settings.esp.wallbangEsp) {
+                ui::Checkbox("Damage estimate", &g_Settings.esp.wallbangDamage, g_menu_accent);
+                ui::Checkbox("Box icon", &g_Settings.esp.wallbangIcon, g_menu_accent);
+                ui::Checkbox("Dim skeleton", &g_Settings.esp.wallbangSkeleton, g_menu_accent);
+                EspColorControl("Wallbang color", g_Settings.esp.wallbangColor,
+                    g_Settings.esp.colorModeWallbang, g_Settings.esp.speedWallbang, g_menu_accent);
+            }
             EndCard(0);
+
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##esp_penind", "Penetration Indicator", SidebarIcon::World, ImVec2(0.0f, col_height));
+            ui::Checkbox("Enable", &g_Settings.esp.penIndicator, g_menu_accent);
+            if (g_Settings.esp.penIndicator) {
+                ui::SliderFloat("Radius", &g_Settings.esp.penIndicatorRadius, 8.0f, 40.0f, g_menu_accent, "%.0fpx");
+                ui::SliderFloat("Range", &g_Settings.esp.penIndicatorRange, 200.0f, 3000.0f, g_menu_accent, "%.0fu");
+                ui::Checkbox("Damage estimate", &g_Settings.esp.penIndicatorDamage, g_menu_accent);
+                ui::Checkbox("Show all penetrable walls", &g_Settings.esp.penIndicatorIgnoreEnemy, g_menu_accent);
+                ColorPickerRGB("Wallbang color", g_Settings.esp.penWallbangColor, g_menu_accent);
+                ColorPickerRGB("Blocked color", g_Settings.esp.penBlockedColor, g_menu_accent);
+            }
+            EndCard(1);
         }
         else if (s_visuals_selected_subtab == 4)
         {
@@ -282,6 +311,7 @@ void DrawVisualsPage()
             ui::Checkbox("Show distance", &g_Settings.smokeTimer.showDistance, g_menu_accent);
             ui::Checkbox("Show world circle", &g_Settings.smokeTimer.showWorldCircle, g_menu_accent);
             ui::Checkbox("Show warning", &g_Settings.smokeTimer.showWarning, g_menu_accent);
+            ui::Checkbox("Show trajectory", &g_Settings.smokeTimer.showTrajectory, g_menu_accent);
             ui::SliderFloat("Scale", &g_Settings.smokeTimer.scale, 0.5f, 2.0f, g_menu_accent, "%.1f");
             ColorPickerRGB("Smoke", g_Settings.smokeTimer.smokeColor, g_menu_accent);
             ColorPickerRGB("Fire", g_Settings.smokeTimer.fireColor, g_menu_accent);

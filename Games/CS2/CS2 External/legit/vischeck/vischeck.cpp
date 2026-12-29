@@ -11,6 +11,7 @@
 #endif
 
 #include "vischeck.h"
+#include "clip_tris_ancient.h"
 #include <cmath>
 #include <algorithm>
 #include <limits>
@@ -19,6 +20,22 @@
 namespace vischeck {
 
 constexpr size_t LEAF_THRESHOLD = 32;
+
+// Quantized triangle centroid key (1u grid) matching the offline generator.
+// Used to recognize the exact clip-volume faces embedded in ancient's world
+// mesh so projectile raycasts can skip them without touching real geometry.
+static unsigned long long ClipTriKey(const TriangleCombined& t) {
+    float cx = (t.v0.x + t.v1.x + t.v2.x) * (1.0f / 3.0f);
+    float cy = (t.v0.y + t.v1.y + t.v2.y) * (1.0f / 3.0f);
+    float cz = (t.v0.z + t.v1.z + t.v2.z) * (1.0f / 3.0f);
+    auto q = [](float v) -> unsigned long long {
+        long qv = std::lround(v) + 32768L;
+        if (qv < 0) qv = 0;
+        if (qv > 65535) qv = 65535;
+        return static_cast<unsigned long long>(qv);
+    };
+    return (q(cx) << 32) | (q(cy) << 16) | q(cz);
+}
 
 VisCheck::VisCheck(const std::string& optimizedGeometryFile) {
     Load(optimizedGeometryFile);
@@ -29,17 +46,40 @@ bool VisCheck::Load(const std::string& optimizedGeometryFile) {
     if (!geometry.LoadFromFile(optimizedGeometryFile)) {
         return false;
     }
-    bvhNodes.reserve(geometry.meshes.size());
-    for (auto& mesh : geometry.meshes) {
-        if (!mesh.empty()) {
-            bvhNodes.push_back(BuildBVH(mesh, 0, mesh.size()));
+    // Ancient's world mesh embeds invisible clip volumes as mid-size tris.
+    // Load the precomputed centroid table so raycasts can skip exactly those.
+    clipTriKeys.clear();
+    if (optimizedGeometryFile.find("ancient") != std::string::npos) {
+        clipTriKeys.assign(kAncientClipTriKeys,
+                           kAncientClipTriKeys + kAncientClipTriKeysCount);
+    }
+    // Flatten every mesh into one triangle soup and build a SINGLE BVH.
+    // Each tri keeps its source mesh index so the raycast can apply the
+    // per-mesh skip rules — one traversal per query instead of one per mesh.
+    size_t totalTris = 0;
+    for (auto& mesh : geometry.meshes) totalTris += mesh.size();
+    if (totalTris == 0) return false;
+
+    std::vector<TriangleCombined> all;
+    all.reserve(totalTris);
+    for (size_t i = 0; i < geometry.meshes.size(); ++i) {
+        for (auto& t : geometry.meshes[i]) {
+            t.mesh = static_cast<int>(i);
+            t.ComputeMaxEdgeSq();
+            all.push_back(t);
         }
     }
-    return !bvhNodes.empty();
+    // The tris now live in the BVH leaves — drop the source copy (~57MB on
+    // cache-sized maps) instead of keeping geometry duplicated in RAM.
+    geometry.meshes.clear();
+
+    bvhRoot = BuildBVH(all, 0, all.size());
+    return bvhRoot != nullptr;
 }
 
 void VisCheck::Clear() {
-    bvhNodes.clear();
+    bvhRoot.reset();
+    clipTriKeys.clear();
     geometry.meshes.clear();
 }
 
@@ -89,7 +129,10 @@ std::unique_ptr<BVHNode> VisCheck::BuildBVH(std::vector<TriangleCombined>& tris,
 
 bool VisCheck::IntersectBVH(const BVHNode* node, const Vector3& rayOrigin, const Vector3& rayDir,
                             float maxDistance, float& hitDistance,
-                            const TriangleCombined** hitTriangle) {
+                            const TriangleCombined** hitTriangle,
+                            const unsigned char* skipModes,
+                            float edgeSqLimit,
+                            const std::vector<unsigned long long>* clipKeys) {
     if (!node || !node->bounds.RayIntersects(rayOrigin, rayDir)) {
         return false;
     }
@@ -98,29 +141,43 @@ bool VisCheck::IntersectBVH(const BVHNode* node, const Vector3& rayOrigin, const
     if (node->IsLeaf()) {
         for (const auto& tri : node->triangles) {
             float t;
-            if (RayIntersectsTriangle(rayOrigin, rayDir, tri, t)) {
-                if (t > 0.001f && t < maxDistance && t < hitDistance) {
-                    hitDistance = t;
-                    hit = true;
-                    if (hitTriangle)
-                        *hitTriangle = &tri;
-                }
+            if (!RayIntersectsTriangle(rayOrigin, rayDir, tri, t))
+                continue;
+            // Per-mesh skip rules, applied per triangle via its source index:
+            //   mode 1 = whole mesh is clip/skybox -> ignore
+            //   mode 2 = edge-filter -> ignore only tris longer than the limit
+            if (skipModes && tri.mesh >= 0 && tri.mesh < 256) {
+                unsigned char mode = skipModes[tri.mesh];
+                if (mode == 1)
+                    continue;
+                if (mode == 2 && tri.maxEdgeSq > edgeSqLimit)
+                    continue;
+            }
+            // Known clip-volume faces (Ancient): skip by centroid key.
+            if (clipKeys && !clipKeys->empty() &&
+                std::binary_search(clipKeys->begin(), clipKeys->end(), ClipTriKey(tri)))
+                continue;
+            if (t > 0.001f && t < maxDistance && t < hitDistance) {
+                hitDistance = t;
+                hit = true;
+                if (hitTriangle)
+                    *hitTriangle = &tri;
             }
         }
     }
     else {
         if (node->left) {
-            hit |= IntersectBVH(node->left.get(), rayOrigin, rayDir, maxDistance, hitDistance, hitTriangle);
+            hit |= IntersectBVH(node->left.get(), rayOrigin, rayDir, maxDistance, hitDistance, hitTriangle, skipModes, edgeSqLimit, clipKeys);
         }
         if (node->right) {
-            hit |= IntersectBVH(node->right.get(), rayOrigin, rayDir, maxDistance, hitDistance, hitTriangle);
+            hit |= IntersectBVH(node->right.get(), rayOrigin, rayDir, maxDistance, hitDistance, hitTriangle, skipModes, edgeSqLimit, clipKeys);
         }
     }
     return hit;
 }
 
 bool VisCheck::IsPointVisible(const Vector3& point1, const Vector3& point2) const {
-    if (bvhNodes.empty()) {
+    if (!bvhRoot) {
         return true; // No map geometry loaded
     }
 
@@ -139,16 +196,15 @@ bool VisCheck::IsPointVisible(const Vector3& point1, const Vector3& point2) cons
     if (distance < 1e-4f || !std::isfinite(distance)) {
         return true;
     }
-    rayDir = { rayDir.x / distance, rayDir.y / distance, rayDir.z / distance };
 
-    float hitDistance = (std::numeric_limits<float>::max)();
     const float margin = (std::max)(6.0f, distance * 0.04f);
-    for (const auto& bvhRoot : bvhNodes) {
-        if (!bvhRoot) continue;
-        if (IntersectBVH(bvhRoot.get(), point1, rayDir, distance, hitDistance)) {
-            if (hitDistance < distance - margin && hitDistance > 2.0f) {
-                return false;
-            }
+
+    // Raycast already skips thin see-through panels (fences/railings), so a
+    // hit here means real blocking geometry.
+    float hitDistance = 0.0f;
+    if (Raycast(point1, rayDir, distance, hitDistance, nullptr)) {
+        if (hitDistance < distance - margin && hitDistance > 2.0f) {
+            return false;
         }
     }
     return true;
@@ -184,8 +240,9 @@ bool VisCheck::RayIntersectsTriangle(const Vector3& rayOrigin, const Vector3& ra
 }
 
 bool VisCheck::Raycast(const Vector3& rayOrigin, const Vector3& rayDir, float maxDistance,
-                       float& hitDistance, Vector3* hitNormal) const {
-    if (bvhNodes.empty()) {
+                       float& hitDistance, Vector3* hitNormal, int* hitMesh,
+                       unsigned long long skipMeshMask, float clipEdgeMin) const {
+    if (!bvhRoot) {
         return false;
     }
 
@@ -200,32 +257,118 @@ bool VisCheck::Raycast(const Vector3& rayOrigin, const Vector3& rayDir, float ma
         return false;
     }
 
-    Vector3 normalizedDir = { rayDir.x / dirLen, rayDir.y / dirLen, rayDir.z / dirLen };
-    hitDistance = (std::numeric_limits<float>::max)();
-    const TriangleCombined* hitTriangle = nullptr;
+    Vector3 dir = { rayDir.x / dirLen, rayDir.y / dirLen, rayDir.z / dirLen };
 
-    for (const auto& bvhRoot : bvhNodes) {
-        if (!bvhRoot) continue;
-        IntersectBVH(bvhRoot.get(), rayOrigin, normalizedDir, maxDistance, hitDistance, &hitTriangle);
-    }
+    // Thin see-through panels (chain-link fences, railings) exist in the
+    // collision mesh but bullets/vision pass through them in game. They show
+    // up as TWO closely-spaced surfaces with (near-)opposing normals, so we
+    // skip any hit that has a matching back-face within PANEL_THICKNESS.
+    // Kept small on purpose: crates and wood walls are also thin double-face
+    // panels — a large threshold made projectiles pass through them.
+    constexpr float PANEL_THICKNESS = 6.0f;
+    constexpr float PANEL_NORMAL_DOT = 0.5f; // |dot(n1,n2)| above this = parallel faces
+    constexpr int MAX_PANEL_SKIPS = 4;
 
-    if (hitDistance >= maxDistance || hitDistance == (std::numeric_limits<float>::max)()) {
-        return false;
-    }
+    auto triNormal = [](const TriangleCombined& tri) -> Vector3 {
+        Vector3 e1 = tri.v1 - tri.v0;
+        Vector3 e2 = tri.v2 - tri.v0;
+        Vector3 n = e1.cross(e2);
+        float len = std::sqrt(n.dot(n));
+        if (len > 1e-6f) return Vector3(n.x / len, n.y / len, n.z / len);
+        return Vector3(0.0f, 0.0f, 1.0f);
+    };
 
-    if (hitNormal && hitTriangle) {
-        Vector3 edge1 = hitTriangle->v1 - hitTriangle->v0;
-        Vector3 edge2 = hitTriangle->v2 - hitTriangle->v0;
-        Vector3 normal = edge1.cross(edge2);
-        float normalLen = std::sqrt(normal.dot(normal));
-        if (normalLen > 1e-6f) {
-            *hitNormal = Vector3(normal.x / normalLen, normal.y / normalLen, normal.z / normalLen);
-        } else {
-            *hitNormal = Vector3(0.0f, 0.0f, 1.0f);
+    // Per-mesh skip rules -> per-tri lookup table for the unified BVH.
+    //   mode 1 = whole mesh is clip/skybox -> ignore
+    //   mode 2 = edge-filter -> ignore tris longer than clipEdgeMin
+    unsigned char skipModes[256] = {};
+    float edgeSqLimit = 0.0f;
+    if (skipMeshMask) {
+        for (int i = 0; i < 64 && i < 256; ++i) {
+            if (skipMeshMask & (1ull << i))
+                skipModes[i] = 1;
+        }
+        for (int i = 0; i < 32; ++i) {
+            if (clipEdgeMin > 0.0f && (skipMeshMask & (1ull << (i + 32))) && skipModes[i] == 0) {
+                skipModes[i] = 2;
+                edgeSqLimit = clipEdgeMin * clipEdgeMin;
+            }
         }
     }
+    const std::vector<unsigned long long>* keys =
+        clipTriKeys.empty() ? nullptr : &clipTriKeys;
 
-    return true;
+    auto closestHit = [&](const Vector3& origin, float range,
+                          float& outDist, const TriangleCombined*& outTri,
+                          int* outMesh = nullptr) -> bool {
+        outDist = (std::numeric_limits<float>::max)();
+        outTri = nullptr;
+        float d = (std::numeric_limits<float>::max)();
+        const TriangleCombined* t = nullptr;
+        IntersectBVH(bvhRoot.get(), origin, dir, range, d, &t, skipModes, edgeSqLimit, keys);
+        if (t && d < outDist) {
+            outDist = d;
+            outTri = t;
+        }
+        if (outMesh) *outMesh = (outTri && outTri->mesh >= 0) ? outTri->mesh : -1;
+        return outTri != nullptr && outDist < range;
+    };
+
+    float consumed = 0.0f;
+    Vector3 origin = rayOrigin;
+    float remaining = maxDistance;
+    int solidMesh = -1;
+
+    for (int skip = 0; skip <= MAX_PANEL_SKIPS; ++skip) {
+        float localHit = 0.0f;
+        const TriangleCombined* tri = nullptr;
+        int localMesh = -1;
+        if (!closestHit(origin, remaining, localHit, tri, &localMesh)) {
+            return false; // nothing solid left along the ray
+        }
+        solidMesh = localMesh;
+
+        Vector3 normal = triNormal(*tri);
+
+        // Probe just past the hit for the panel's back-face. Only vertical
+        // surfaces qualify: floors/roofs are also thin two-sided slabs, and
+        // skipping them would let rays and projectiles fall through the map.
+        const bool verticalSurface = std::fabs(normal.z) < 0.6f;
+        if (verticalSurface && skip < MAX_PANEL_SKIPS) {
+            float probeStart = localHit + 1.0f;
+            float probeRange = (std::min)(PANEL_THICKNESS, remaining - probeStart);
+            if (probeRange > 0.5f) {
+                Vector3 probeOrigin = origin + (dir * probeStart);
+                float backHit = 0.0f;
+                const TriangleCombined* backTri = nullptr;
+                if (closestHit(probeOrigin, probeRange, backHit, backTri, nullptr)) {
+                    Vector3 backNormal = triNormal(*backTri);
+                    float d = normal.dot(backNormal);
+                    if (d > PANEL_NORMAL_DOT || d < -PANEL_NORMAL_DOT) {
+                        // Thin panel: skip past its back-face and keep looking.
+                        float skipDist = probeStart + backHit + 1.0f;
+                        consumed += skipDist;
+                        remaining = maxDistance - consumed;
+                        if (remaining <= 0.5f) return false;
+                        origin = origin + (dir * skipDist);
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // Solid hit.
+        hitDistance = consumed + localHit;
+        if (hitNormal) {
+            *hitNormal = normal;
+        }
+        if (hitMesh) {
+            *hitMesh = solidMesh;
+        }
+        return true;
+    }
+
+    return false;
 }
 
 } // namespace vischeck

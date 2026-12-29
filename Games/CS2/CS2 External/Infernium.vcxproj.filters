@@ -24,6 +24,12 @@
     <ClCompile Include="Core\Application.cpp">
       <Filter>Archivos de origen</Filter>
     </ClCompile>
+    <ClCompile Include="cs\entity_list.cpp">
+      <Filter>Archivos de origen</Filter>
+    </ClCompile>
+    <ClCompile Include="cs\game_globals.cpp">
+      <Filter>Archivos de origen</Filter>
+    </ClCompile>
     <ClCompile Include="cs\memory\memory.cpp">
       <Filter>Archivos de origen</Filter>
     </ClCompile>
@@ -245,6 +251,15 @@
     <ClInclude Include="cs\json.hpp">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
+    <ClInclude Include="cs\entity_list.h">
+      <Filter>Archivos de encabezado</Filter>
+    </ClInclude>
+    <ClInclude Include="cs\game_globals.h">
+      <Filter>Archivos de encabezado</Filter>
+    </ClInclude>
+    <ClInclude Include="cs\game_utils.h">
+      <Filter>Archivos de encabezado</Filter>
+    </ClInclude>
     <ClInclude Include="cs\offsets\offsets.h">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
@@ -328,9 +343,6 @@
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
     <ClInclude Include="Assets\ImageManager\Manager.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="legit\misc\AutoAccept\AcceptButtonBytes.h">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
     <ClInclude Include="cs\settings\Settings.h">
@@ -945,6 +957,9 @@
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
     <ClInclude Include="legit\misc\GrenadePrediction\GrenadePrediction.h">
+      <Filter>Archivos de encabezado</Filter>
+    </ClInclude>
+    <ClInclude Include="legit\misc\GrenadePrediction\grenade_sim.h">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
     <ClInclude Include="legit\misc\HitSound\HitSound.h">

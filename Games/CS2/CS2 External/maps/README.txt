@@ -36,7 +36,7 @@ STEP 4: Conversion to .opt
 --------------------------
 You have two options:
 Option A (Automatic):
-   Just run Infernium CS2! Whenever you play on that map, Infernium will 
+   Just run Sunset CS2! Whenever you play on that map, Sunset will 
    automatically convert <map_name>.vphys into <map_name>.opt on the fly.
 
 Option B (Instant CLI / Pre-bake):

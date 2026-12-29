@@ -6,9 +6,12 @@
 #include <Windows.h>
 
 #include "../../../cs/offsets/offsets.h"
+#include "../../../cs/game_utils.h"
 #include "../../../cs/settings/Settings.h"
 #include "../../../cs/vectors/view_matrix.hpp"
 #include "../../../cs/memory/memory.h"
+#include "../../../cs/entity_list.h"
+#include "../../../cs/game_globals.h"
 #include "../../../legit/esp/esp.h"
 #include "../../../ImGui/imgui.h"
 
@@ -16,10 +19,7 @@ BacktrackData g_backtrack;
 
 static bool IsInGame(Memory& mem, uintptr_t client)
 {
-    uintptr_t local = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
-    if (!local) return false;
-    int hp = mem.Read<int>(local + offset::m_iHealth);
-    return hp > 0;
+    return GameUtils::IsLocalPlayerInGame(mem, client);
 }
 
 static float GetSimulationTime(Memory& mem, uintptr_t pawn)
@@ -48,14 +48,14 @@ void HandleBacktrack(Memory& mem, uintptr_t client)
 
         g_backtrack.inGame = true;
 
-        uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+        uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
         if (!localPawn) {
             std::this_thread::sleep_for(50ms);
             continue;
         }
 
         int localTeam = mem.Read<int>(localPawn + offset::m_iTeamNum);
-        uintptr_t entityList = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        uintptr_t entityList = GameGlobals::GetEntityList(mem, client);
         if (!entityList) {
             std::this_thread::sleep_for(50ms);
             continue;
@@ -65,41 +65,16 @@ void HandleBacktrack(Memory& mem, uintptr_t client)
             std::lock_guard<std::mutex> lock(g_backtrack.mtx);
 
             for (int idx = 1; idx < 65; idx++) {
-                uintptr_t listEntry = mem.Read<uintptr_t>(
-                    entityList + (8 * (idx & 0x7FFF) >> 9) + 16);
-                if (!listEntry) {
-                    g_backtrack.players[idx].records.clear();
-                    g_backtrack.players[idx].pawnAddr = 0;
-                    continue;
+                uintptr_t controller = EntityList::GetEntity(mem, entityList, idx);
+                uintptr_t pawn = 0;
+                if (controller) {
+                    uint32_t pawnHandle = mem.Read<uint32_t>(
+                        controller + offset::m_hPlayerPawn);
+                    if (pawnHandle && pawnHandle != 0xFFFFFFFF) {
+                        pawn = EntityList::GetEntityFromHandle(mem, entityList, pawnHandle);
+                    }
                 }
-
-                uintptr_t controller = mem.Read<uintptr_t>(
-                    listEntry + 0x70 * (idx & 0x1FF));
-                if (!controller) {
-                    g_backtrack.players[idx].records.clear();
-                    g_backtrack.players[idx].pawnAddr = 0;
-                    continue;
-                }
-
-                uint32_t pawnHandle = mem.Read<uint32_t>(
-                    controller + offset::m_hPlayerPawn);
-                if (!pawnHandle || pawnHandle == 0xFFFFFFFF) {
-                    g_backtrack.players[idx].records.clear();
-                    g_backtrack.players[idx].pawnAddr = 0;
-                    continue;
-                }
-
-                uintptr_t pawnListEntry = mem.Read<uintptr_t>(
-                    entityList + 0x8 * ((pawnHandle & 0x7FF) >> 9) + 16);
-                if (!pawnListEntry) {
-                    g_backtrack.players[idx].records.clear();
-                    g_backtrack.players[idx].pawnAddr = 0;
-                    continue;
-                }
-
-                uintptr_t pawn = mem.Read<uintptr_t>(
-                    pawnListEntry + 0x70 * (pawnHandle & 0x1FF));
-                if (!pawn || pawn == localPawn) {
+                if (!controller || !pawn || pawn == localPawn) {
                     g_backtrack.players[idx].records.clear();
                     g_backtrack.players[idx].pawnAddr = 0;
                     continue;
@@ -184,8 +159,7 @@ void RenderBacktrack(Memory& mem, uintptr_t client)
     auto& s = g_Settings.backtrack;
     if (!s.drawSkeleton || !g_backtrack.inGame) return;
 
-    view_matrix_t viewMatrix = mem.Read<view_matrix_t>(
-        client + offset::dwViewMatrix);
+    view_matrix_t viewMatrix = GameGlobals::GetViewMatrix(mem, client);
 
     std::lock_guard<std::mutex> lock(g_backtrack.mtx);
 

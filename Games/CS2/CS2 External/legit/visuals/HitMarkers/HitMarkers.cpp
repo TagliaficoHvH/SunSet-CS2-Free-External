@@ -11,6 +11,8 @@
 #include <Windows.h>
 
 #include "../../../ImGui/imgui.h"
+#include "../../../cs/entity_list.h"
+#include "../../../cs/game_globals.h"
 #include "../../../cs/offsets/offsets.h"
 #include "../../../cs/vectors/vector.h"
 #include "../../../cs/bone.hpp"
@@ -78,7 +80,7 @@ void HandleHitDetector(Memory& mem, std::uintptr_t client) {
             continue;
         }
 
-        const uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+        const uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
         
         if (!localPawn) {
             std::this_thread::sleep_for(100ms);
@@ -107,7 +109,7 @@ void HandleHitDetector(Memory& mem, std::uintptr_t client) {
             g_localFiredRecently = false;
         }
 
-        const uintptr_t entityList = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        const uintptr_t entityList = GameGlobals::GetEntityList(mem, client);
         if (!entityList) { 
             std::this_thread::sleep_for(50ms); 
             continue;
@@ -117,10 +119,7 @@ void HandleHitDetector(Memory& mem, std::uintptr_t client) {
         // ESP iterates: playerIndex = 1 to 65 (64 entities total)
         // Stride: 0x70 (not 120), direct pawn access (no controller)
         for (int playerIndex = 1; playerIndex < 65; ++playerIndex) {
-            uintptr_t listenentry = mem.Read<uintptr_t>(entityList + (8 * (playerIndex & 0x7FFF) >> 9) + 16);
-            if (!listenentry) { g_hpCache[playerIndex].seen = false; continue; }
-
-            uintptr_t player = mem.Read<uintptr_t>(listenentry + 0x70 * (playerIndex & 0x1FF));
+            uintptr_t player = EntityList::GetEntity(mem, entityList, playerIndex);
             if (!player) { g_hpCache[playerIndex].seen = false; continue; }
 
             // Check team
@@ -129,10 +128,7 @@ void HandleHitDetector(Memory& mem, std::uintptr_t client) {
 
             // Get pawn from player handle
             uint32_t playerPawn = mem.Read<uint32_t>(player + offset::m_hPlayerPawn);
-            uintptr_t listenentry2 = mem.Read<uintptr_t>(entityList + 0x8 * ((playerPawn & 0x7FF) >> 9) + 16);
-            if (!listenentry2) { g_hpCache[playerIndex].seen = false; continue; }
-
-            uintptr_t pawn = mem.Read<uintptr_t>(listenentry2 + 0x70 * (playerPawn & 0x1FF));
+            uintptr_t pawn = EntityList::GetEntityFromHandle(mem, entityList, playerPawn);
             if (!pawn || pawn == localPawn) { g_hpCache[playerIndex].seen = false; continue; }
 
             const int hp = mem.Read<int>(pawn + offset::m_iHealth);
@@ -237,7 +233,7 @@ void Render(Memory& mem, std::uintptr_t client) {
 
     view_matrix_t viewMatrix{};
     if (offset::dwViewMatrix)
-        viewMatrix = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
+        viewMatrix = GameGlobals::GetViewMatrix(mem, client);
 
     std::vector<MarkerEvent> copy;
     {

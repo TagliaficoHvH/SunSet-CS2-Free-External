@@ -1,6 +1,8 @@
 #include "vischeck_manager.h"
 #include "../../cs/offsets/offsets.h"
+#include "../misc/GrenadePrediction/grenade_sim.h"
 #include <filesystem>
+#include <fstream>
 #include <thread>
 #include <windows.h>
 #include <iostream>
@@ -22,6 +24,32 @@ namespace {
 
 namespace vischeck {
 
+namespace {
+    // Keep only the most recently used maps in RAM — each loaded VisCheck
+    // holds a full-map BVH (~50-90MB), so an unbounded cache grows fast.
+    constexpr size_t kMaxCachedMaps = 3;
+
+    std::string CanonMapKey(const std::string& clean) {
+        return clean.starts_with("de_") ? clean : ("de_" + clean);
+    }
+}
+
+void VisCheckManager::NoteMapUsedLocked(const std::string& clean) {
+    const std::string canon = CanonMapKey(clean);
+    auto it = std::find(m_mapOrder.begin(), m_mapOrder.end(), canon);
+    if (it != m_mapOrder.end()) m_mapOrder.erase(it);
+    m_mapOrder.push_front(canon);
+    while (m_mapOrder.size() > kMaxCachedMaps) {
+        const std::string old = m_mapOrder.back();
+        m_mapOrder.pop_back();
+        const std::string oldAlt = old.starts_with("de_") ? old.substr(3) : ("de_" + old);
+        m_mapCache.erase(old);
+        m_mapCache.erase(oldAlt);
+        // m_activeChecker keeps its own shared_ptr, so an evicted map that
+        // is still active stays alive until the next map switch.
+    }
+}
+
 static std::string CleanMapName(const std::string& raw) {
     std::string s = raw;
     std::replace(s.begin(), s.end(), '\\', '/');
@@ -40,9 +68,18 @@ static std::string CleanMapName(const std::string& raw) {
     }
     std::string lower = s;
     std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
-    if (lower == "ancient" || lower == "anubis" || lower == "mirage" || lower == "nuke" ||
-        lower == "dust2" || lower == "inferno" || lower == "vertigo" || lower == "overpass" || lower == "cache") {
-        return "de_" + lower;
+    static const char* kKnownMaps[] = {
+        "ancient", "anubis", "mirage", "nuke", "dust2", "inferno",
+        "vertigo", "overpass", "cache", "train", "cobblestone",
+        "office", "italy", "agency", "threat"
+    };
+    for (const char* m : kKnownMaps) {
+        if (lower == m) return "de_" + lower;
+    }
+    // Variant names (workshop, custom suffixes): if the detected string
+    // CONTAINS a known map name, normalize to the official de_ map.
+    for (const char* m : kKnownMaps) {
+        if (lower.find(m) != std::string::npos) return "de_" + std::string(m);
     }
     return lower;
 }
@@ -80,7 +117,7 @@ static bool IsValidMapString(const std::string& s) {
         lower == "inferno" || lower == "vertigo" || lower == "ancient" ||
         lower == "anubis" || lower == "office" || lower == "italy" ||
         lower == "overpass" || lower == "train" || lower == "baggage" || lower == "shoots" ||
-        lower == "cache") {
+        lower == "cache" || lower == "cobblestone") {
         return true;
     }
     return false;
@@ -109,6 +146,7 @@ void VisCheckManager::Shutdown() {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_activeChecker.reset();
     m_mapCache.clear();
+    m_mapOrder.clear();
     m_hasMap = false;
     m_currentMap.clear();
     m_status = "Shutdown";
@@ -314,6 +352,7 @@ void VisCheckManager::Update(Memory& mem, uintptr_t client) {
             m_currentMap = clean;
             m_hasMap.store(true);
             m_status = "Loaded " + clean;
+            NoteMapUsedLocked(clean);
             return;
         }
         std::string alt = clean.starts_with("de_") ? clean.substr(3) : ("de_" + clean);
@@ -323,6 +362,7 @@ void VisCheckManager::Update(Memory& mem, uintptr_t client) {
             m_currentMap = clean;
             m_hasMap.store(true);
             m_status = "Loaded " + clean;
+            NoteMapUsedLocked(clean);
             return;
         }
     }
@@ -348,6 +388,7 @@ bool VisCheckManager::LoadMap(const std::string& mapName) {
             m_currentMap = clean;
             m_hasMap.store(true);
             m_status = "Loaded " + clean;
+            NoteMapUsedLocked(clean);
             return true;
         }
 
@@ -358,6 +399,7 @@ bool VisCheckManager::LoadMap(const std::string& mapName) {
             m_currentMap = clean;
             m_hasMap.store(true);
             m_status = "Loaded " + clean;
+            NoteMapUsedLocked(clean);
             return true;
         }
     }
@@ -400,6 +442,7 @@ bool VisCheckManager::LoadMap(const std::string& mapName) {
             m_mapCache[clean] = newChecker;
             std::string alt = clean.starts_with("de_") ? clean.substr(3) : ("de_" + clean);
             m_mapCache[alt] = newChecker;
+            NoteMapUsedLocked(clean);
             m_currentMap = clean;
             m_hasMap.store(true);
             m_status = "Loaded " + clean;
@@ -491,7 +534,62 @@ bool VisCheckManager::IsVisible(const ::Vector3& start, const ::Vector3& end) {
     }
 }
 
-bool VisCheckManager::Raycast(const ::Vector3& origin, const ::Vector3& direction, float maxDistance, float& hitDistance) {
+bool VisCheckManager::IsVisibleCached(const ::Vector3& start, const ::Vector3& end, int ttlMs) {
+    if (!m_hasMap.load()) {
+        return false;
+    }
+    if (!std::isfinite(start.x) || !std::isfinite(start.y) || !std::isfinite(start.z) ||
+        !std::isfinite(end.x) || !std::isfinite(end.y) || !std::isfinite(end.z)) {
+        return false;
+    }
+
+    // Quantize endpoints to a ~16u grid: identical queries from ESP and chams
+    // (and repeat frames while both players stand still) collapse to one key.
+    auto q = [](float v) -> int {
+        return static_cast<int>(std::lround(v / 16.0f));
+    };
+    VisKey key{ q(start.x), q(start.y), q(start.z), q(end.x), q(end.y), q(end.z) };
+
+    const uint64_t now = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    const uint64_t ttl = static_cast<uint64_t>(ttlMs > 0 ? ttlMs : 80);
+
+    {
+        std::lock_guard<std::mutex> lock(m_visCacheMutex);
+        // Drop both caches when the map changes — whichever caller sees the
+        // new map first must invalidate the other's entries too, or stale
+        // results from the previous map survive until TTL expiry.
+        std::string curMap = GetCurrentMapName();
+        if (curMap != m_visCacheMap) {
+            m_visCacheMap = curMap;
+            m_visCache.clear();
+            m_penCache.clear();
+        }
+        auto it = m_visCache.find(key);
+        if (it != m_visCache.end() && (now - it->second.timeMs) <= ttl) {
+            return it->second.result;
+        }
+    }
+
+    bool result = false;
+    try {
+        result = IsVisible(start, end);
+    } catch (...) {
+        result = false;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m_visCacheMutex);
+        if (m_visCache.size() > 1024) m_visCache.clear();
+        m_visCache[key] = VisEntry{ result, now };
+    }
+    return result;
+}
+
+bool VisCheckManager::Raycast(const ::Vector3& origin, const ::Vector3& direction, float maxDistance, float& hitDistance,
+                              ::Vector3* hitNormal, int* hitMesh, unsigned long long skipMeshMask,
+                              float clipEdgeMin) {
     if (!m_hasMap.load()) {
         return false;
     }
@@ -509,8 +607,28 @@ bool VisCheckManager::Raycast(const ::Vector3& origin, const ::Vector3& directio
     }
 
     if (!checker) return false;
+
+    Vector3 localNormal;
+    Vector3* normalOut = nullptr;
+    if (hitNormal) {
+        normalOut = &localNormal;
+    }
+
+    int localMesh = -1;
     try {
-        return checker->Raycast(Vector3(origin), Vector3(direction), maxDistance, hitDistance, nullptr);
+        bool hit = checker->Raycast(Vector3(origin), Vector3(direction), maxDistance, hitDistance, normalOut, &localMesh, skipMeshMask, clipEdgeMin);
+        if (hit && hitMesh) {
+            *hitMesh = localMesh;
+        }
+        if (hit && hitNormal && normalOut) {
+            // Orient the normal against the ray direction so it always faces the projectile.
+            float d = normalOut->x * direction.x + normalOut->y * direction.y + normalOut->z * direction.z;
+            float s = (d > 0.0f) ? -1.0f : 1.0f;
+            hitNormal->x = normalOut->x * s;
+            hitNormal->y = normalOut->y * s;
+            hitNormal->z = normalOut->z * s;
+        }
+        return hit;
     } catch (...) {
         return false;
     }
@@ -618,6 +736,123 @@ bool VisCheckManager::PredictEdge(const ::Vector3& origin, const ::Vector3& velo
     return edge;
 }
 
+bool VisCheckManager::CanPenetrate(const ::Vector3& start, const ::Vector3& end,
+                                   VisPenetrationInfo* info) {
+    VisPenetrationInfo empty{};
+    auto fill = [&](const VisPenetrationInfo& v) {
+        if (info) *info = v;
+    };
+
+    if (!m_hasMap.load()) { fill(empty); return false; }
+    if (!std::isfinite(start.x) || !std::isfinite(start.y) || !std::isfinite(start.z) ||
+        !std::isfinite(end.x) || !std::isfinite(end.y) || !std::isfinite(end.z)) {
+        fill(empty); return false;
+    }
+
+    std::string map;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        map = m_currentMap;
+    }
+
+    const unsigned long long penMask = grenadesim::PenetrableMeshMaskForMap(map);
+    if (!penMask) { fill(empty); return false; } // map has no separable penetrable mesh
+
+    // Same quantized-key TTL cache as IsVisibleCached (~60ms): the aimbot
+    // re-asks the same eye->bone rays every tick while tracking a target.
+    auto q = [](float v) -> int { return static_cast<int>(std::lround(v / 16.0f)); };
+    VisKey key{ q(start.x), q(start.y), q(start.z), q(end.x), q(end.y), q(end.z) };
+    const uint64_t now = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    constexpr uint64_t TTL_MS = 60;
+
+    {
+        std::lock_guard<std::mutex> lock(m_visCacheMutex);
+        std::string curMap = GetCurrentMapName();
+        if (curMap != m_visCacheMap) {
+            m_visCacheMap = curMap;
+            m_visCache.clear();
+            m_penCache.clear();
+        }
+        auto it = m_penCache.find(key);
+        if (it != m_penCache.end() && (now - it->second.second) <= TTL_MS) {
+            fill(it->second.first);
+            return it->second.first.reachable;
+        }
+    }
+
+    VisPenetrationInfo result{};
+
+    ::Vector3 delta(end.x - start.x, end.y - start.y, end.z - start.z);
+    const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+    if (dist < 1.0f) { result.reachable = true; fill(result); return true; }
+    const ::Vector3 dir(delta.x / dist, delta.y / dist, delta.z / dist);
+
+    // Reuse the projectile skip mask: clip/skybox shells must not block a
+    // bullet trace either (they're bounds geometry, not real walls).
+    // Exception: meshes flagged penetrable must still produce hits even if
+    // the projectile mask skips them (mirage bm2 = clip layer + penetrable
+    // props) — un-skip penMask here only; the grenade sim keeps its mask.
+    const unsigned long long skipMask = grenadesim::ProjectileSkipMaskForMap(map) & ~penMask;
+    const float clipEdge = grenadesim::ProjectileClipEdgeForMap(map);
+
+    constexpr int MAX_SURFACE_CROSSINGS = 4;  // ~2 penetrable objects
+    constexpr float MAX_PEN_SPAN = 220.0f;    // total penetrated thickness budget
+    constexpr float STEP_EPS = 1.5f;          // step past each crossed surface
+
+    ::Vector3 origin = start;
+    float consumed = 0.0f;
+    int crossings = 0;
+    float firstPen = -1.0f, lastPen = -1.0f;
+    bool reachedEnd = false;
+
+    for (int iter = 0; iter < MAX_SURFACE_CROSSINGS + 2; ++iter) {
+        const float remaining = dist - consumed;
+        if (remaining <= STEP_EPS) { reachedEnd = true; break; }
+
+        float hitDist = 0.0f;
+        int hitMesh = -1;
+        if (!Raycast(origin, dir, remaining, hitDist, nullptr, &hitMesh, skipMask, clipEdge)) {
+            reachedEnd = true;
+            break;
+        }
+
+        const float absDist = consumed + hitDist;
+        const bool penetrable = (hitMesh >= 0 && hitMesh < 64) &&
+                                ((penMask >> hitMesh) & 1ull) != 0;
+        if (!penetrable) {
+            result.blockingMesh = hitMesh;
+            break; // solid world geometry stops the bullet
+        }
+
+        crossings++;
+        if (crossings > MAX_SURFACE_CROSSINGS) break;
+        if (firstPen < 0.0f) firstPen = absDist;
+        lastPen = absDist;
+
+        const float adv = hitDist + STEP_EPS;
+        consumed += adv;
+        origin.x += dir.x * adv;
+        origin.y += dir.y * adv;
+        origin.z += dir.z * adv;
+    }
+
+    result.penetrations = crossings;
+    result.penetratedDist = (firstPen >= 0.0f && lastPen >= firstPen) ? (lastPen - firstPen) : 0.0f;
+    result.distance = dist;
+    result.reachable = reachedEnd && crossings <= MAX_SURFACE_CROSSINGS &&
+                       result.penetratedDist <= MAX_PEN_SPAN;
+
+    {
+        std::lock_guard<std::mutex> lock(m_visCacheMutex);
+        if (m_penCache.size() > 512) m_penCache.clear();
+        m_penCache[key] = { result, now };
+    }
+    fill(result);
+    return result.reachable;
+}
+
 bool VisCheckManager::HasMap() const {
     return m_hasMap.load();
 }
@@ -636,6 +871,15 @@ std::string VisCheckManager::GetMapStatus() const {
 
 bool VisCheck_IsVisible(const Vector3& start, const Vector3& end) {
     return vischeck::VisCheckManager::Get().IsVisible(start, end);
+}
+
+bool VisCheck_IsVisibleCached(const Vector3& start, const Vector3& end, int ttlMs) {
+    return vischeck::VisCheckManager::Get().IsVisibleCached(start, end, ttlMs);
+}
+
+bool VisCheck_CanPenetrate(const Vector3& start, const Vector3& end,
+                           vischeck::VisPenetrationInfo* info) {
+    return vischeck::VisCheckManager::Get().CanPenetrate(start, end, info);
 }
 
 bool VisCheck_HasMap() {
@@ -674,8 +918,10 @@ void VisCheck_PreloadAllMaps() {
     vischeck::VisCheckManager::Get().PreloadAllMaps();
 }
 
-bool VisCheck_Raycast(const Vector3& origin, const Vector3& direction, float maxDistance, float& hitDistance) {
-    return vischeck::VisCheckManager::Get().Raycast(origin, direction, maxDistance, hitDistance);
+bool VisCheck_Raycast(const Vector3& origin, const Vector3& direction, float maxDistance, float& hitDistance,
+                      Vector3* hitNormal, int* hitMesh, unsigned long long skipMeshMask,
+                      float clipEdgeMin) {
+    return vischeck::VisCheckManager::Get().Raycast(origin, direction, maxDistance, hitDistance, hitNormal, hitMesh, skipMeshMask, clipEdgeMin);
 }
 
 bool VisCheck_GetGroundHeight(float x, float y, float rayStartZ, float maxDistance, float& groundZ) {
@@ -685,4 +931,74 @@ bool VisCheck_GetGroundHeight(float x, float y, float rayStartZ, float maxDistan
 bool VisCheck_PredictEdge(const Vector3& origin, const Vector3& velocity, float checkDistance,
                           std::string* debugInfo) {
     return vischeck::VisCheckManager::Get().PredictEdge(origin, velocity, checkDistance, debugInfo);
+}
+
+namespace {
+    // Chest damage per weapon ID (cs/weapon_index.h). Shotguns/LMGs fall back
+    // to the default — pellet weapons rarely matter for wallbangs anyway.
+    float WeaponBaseDamage(uint16_t id)
+    {
+        switch (id) {
+        case 1:  return 53.f;  // deagle
+        case 2:  return 36.f;  // dual berettas
+        case 3:  return 26.f;  // five-seven
+        case 4:  return 30.f;  // glock
+        case 32: return 35.f;  // hkp2000
+        case 36: return 38.f;  // p250
+        case 30: return 33.f;  // tec-9
+        case 61: return 35.f;  // usp-s
+        case 63: return 31.f;  // cz75-a
+        case 64: return 90.f;  // revolver (r8)
+        case 17: return 29.f;  // mac-10
+        case 19: return 26.f;  // p90
+        case 23: return 30.f;  // mp5-sd
+        case 24: return 35.f;  // ump-45
+        case 26: return 27.f;  // pp-bizon
+        case 33: return 29.f;  // mp7
+        case 34: return 26.f;  // mp9
+        case 7:  return 36.f;  // ak-47
+        case 8:  return 28.f;  // aug
+        case 10: return 30.f;  // famas
+        case 13: return 30.f;  // galil ar
+        case 16: return 33.f;  // m4a4
+        case 60: return 38.f;  // m4a1-s
+        case 39: return 30.f;  // sg 553
+        case 9:  return 115.f; // awp
+        case 11: return 80.f;  // g3sg1
+        case 38: return 80.f;  // scar-20
+        case 40: return 85.f;  // ssg 08
+        case 14: return 32.f;  // m249
+        case 28: return 32.f;  // negev
+        default: return 30.f;
+        }
+    }
+}
+
+float VisCheck_EstimateDamage(uint16_t weaponId, const vischeck::VisPenetrationInfo& info)
+{
+    const float base = WeaponBaseDamage(weaponId);
+    // Mild range falloff: full damage to ~400u, ~70% at extreme range.
+    const float falloff = 1.0f - 0.30f * std::clamp((info.distance - 400.0f) / 2600.0f, 0.0f, 1.0f);
+    // Per-crossing retention ~0.68 (wood/metal hulls average — real concrete
+    // or thick metal does worse, so this errs on the optimistic side),
+    // scaled down by total penetrated thickness.
+    const float thick = std::clamp(1.0f - info.penetratedDist / 500.0f, 0.55f, 1.0f);
+    const float surface = std::pow(0.68f, static_cast<float>(info.penetrations)) * thick;
+    return base * falloff * surface;
+}
+
+float VisCheck_EstimateHitDamage(uint16_t weaponId, const Vector3& start, const Vector3& end,
+                                 vischeck::VisPenetrationInfo* info)
+{
+    vischeck::VisPenetrationInfo pinfo;
+    if (!vischeck::VisCheckManager::Get().CanPenetrate(start, end, &pinfo)) {
+        if (info) *info = pinfo;
+        return 0.0f;
+    }
+    if (pinfo.penetrations <= 0) {
+        if (info) *info = pinfo;
+        return 0.0f;
+    }
+    if (info) *info = pinfo;
+    return VisCheck_EstimateDamage(weaponId, pinfo);
 }

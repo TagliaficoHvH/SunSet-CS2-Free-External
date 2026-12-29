@@ -1,5 +1,6 @@
 #include "Stats.h"
 #include "../../../cs/offsets/offsets.h"
+#include "../../../cs/game_utils.h"
 #include "../../../cs/settings/Theme.h"
 #include "../../../cs/json.hpp"
 
@@ -21,10 +22,7 @@
 // ==================== HELPERS ====================
 
 inline bool IsInGame(Memory& mem, uintptr_t client) {
-    uintptr_t localPlayer = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
-    if (!localPlayer) return false;
-    int team = mem.Read<int>(localPlayer + offset::m_iTeamNum);
-    return (team == 2 || team == 3);
+    return GameUtils::IsLocalPlayerOnATeam(mem, client);
 }
 
 // ==================== ESTADO INTERNO ====================
@@ -311,7 +309,7 @@ bool Stats_Read(Memory& mem, uintptr_t client, PlayerStats& out) {
     out = PlayerStats{};
     if (!IsInGame(mem, client)) return false;
 
-    uintptr_t controller = mem.Read<uintptr_t>(client + offset::dwLocalPlayerController);
+    uintptr_t controller = GameGlobals::GetLocalController(mem, client);
     if (!controller) return false;
 
     uintptr_t ats = mem.Read<uintptr_t>(controller + offset::m_pActionTrackingServices);

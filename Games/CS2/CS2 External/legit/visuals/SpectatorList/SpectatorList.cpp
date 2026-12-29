@@ -6,6 +6,8 @@
 #include "../../../ImGui/imgui.h"
 #include "../../../ImGui/imgui_internal.h"
 #include "../../../cs/offsets/offsets.h"
+#include "../../../cs/entity_list.h"
+#include "../../../cs/game_globals.h"
 
 struct SpectatorEntry {
     std::string name;
@@ -16,10 +18,7 @@ static bool g_dragging = false;
 static float g_dragOffX = 0.0f, g_dragOffY = 0.0f;
 
 static uintptr_t ResolveHandle(Memory& mem, uintptr_t entityList, uint32_t handle) {
-    if (!entityList || !handle || handle == 0xFFFFFFFF) return 0;
-    uintptr_t listEntry = mem.Read<uintptr_t>(entityList + 8LL * ((handle & 0x7FFF) >> 9) + 16);
-    if (!listEntry) return 0;
-    return mem.Read<uintptr_t>(listEntry + 0x70 * (handle & 0x1FF));
+    return EntityList::GetEntityFromHandle(mem, entityList, handle);
 }
 
 static uintptr_t ReadObserverServices(Memory& mem, uintptr_t pawn) {
@@ -30,9 +29,9 @@ static uintptr_t ReadObserverServices(Memory& mem, uintptr_t pawn) {
 void RenderSpectatorList(Memory& mem, std::uintptr_t client) {
     if (!g_Settings.spectatorList.enabled) return;
 
-    uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
-    uintptr_t localController = mem.Read<uintptr_t>(client + offset::dwLocalPlayerController);
-    uintptr_t entityList = mem.Read<uintptr_t>(client + offset::dwEntityList);
+    uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
+    uintptr_t localController = GameGlobals::GetLocalController(mem, client);
+    uintptr_t entityList = GameGlobals::GetEntityList(mem, client);
     if (!entityList) return;
 
     uintptr_t localPlayerPawn = 0;
@@ -44,10 +43,7 @@ void RenderSpectatorList(Memory& mem, std::uintptr_t client) {
     std::vector<SpectatorEntry> spectators;
 
     for (int i = 1; i <= 64; i++) {
-        uintptr_t listEntry = mem.Read<uintptr_t>(entityList + 8LL * ((i & 0x7FFF) >> 9) + 16);
-        if (!listEntry) continue;
-
-        uintptr_t controller = mem.Read<uintptr_t>(listEntry + 0x70 * (i & 0x1FF));
+        uintptr_t controller = EntityList::GetEntity(mem, entityList, i);
         if (!controller || controller == localController) continue;
 
         uintptr_t observerServices = 0;
@@ -149,7 +145,7 @@ void RenderSpectatorList(Memory& mem, std::uintptr_t client) {
         (int)(g_Settings.spectatorList.bgColor.w * 255)
     );
     ImU32 borderCol = IM_COL32(255, 255, 255, 20);
-    ImU32 headerCol = IM_COL32(72, 235, 255, 200);
+    ImU32 headerCol = IM_COL32(255, 140, 40, 220);
     ImU32 textCol = IM_COL32(
         (int)(g_Settings.spectatorList.textColor.r * 255),
         (int)(g_Settings.spectatorList.textColor.g * 255),
@@ -190,12 +186,12 @@ void RenderSpectatorList(Memory& mem, std::uintptr_t client) {
 
         if (g_Settings.spectatorList.showMode) {
             const char* modeStr = "";
+            // CS2 ObserverMode_t: 0=NONE, 1=FIXED, 2=IN_EYE, 3=CHASE, 4=ROAMING
             switch (spectators[i].mode) {
-            case 1: modeStr = "[1st]"; break;
-            case 2: modeStr = "[3rd]"; break;
+            case 1: modeStr = "[Fixed]"; break;
+            case 2: modeStr = "[1st]"; break;
+            case 3: modeStr = "[3rd]"; break;
             case 4: modeStr = "[Free]"; break;
-            case 5: modeStr = "[Chase]"; break;
-            case 6: modeStr = "[PoV]"; break;
             default: modeStr = ""; break;
             }
             if (modeStr[0] != '\0') {

@@ -339,6 +339,9 @@ static const std::unordered_map<std::string, std::string> kPreferredClassForFiel
     {"m_iFOVStart", "CCSPlayerBase_CameraServices"},
     {"m_hObserverTarget", "CPlayer_ObserverServices"},
     {"m_iObserverMode", "CPlayer_ObserverServices"},
+    {"m_pObserverServices", "C_BasePlayerPawn"},
+    {"m_bIsDefusing", "C_CSPlayerPawn"},
+    {"m_bStartedArming", "C_C4"},
 
     // Base entity / scene node
     {"m_pGameSceneNode", "C_BaseEntity"},
@@ -365,7 +368,11 @@ static const std::unordered_map<std::string, std::string> kPreferredClassForFiel
     {"v_angle", "C_BasePlayerPawn"},
 
     // C4 / granadas
+    {"m_pGameRules", "CCSGameRulesProxy"},
     {"m_bBombPlanted", "C_CSGameRules"},
+    {"m_bBombTicking", "C_CSGameRules"},
+    {"m_bBombDefused", "C_CSGameRules"},
+    {"m_hBombDefuser", "C_PlantedC4"},
     {"m_nBombSite", "C_PlantedC4"},
     {"m_bBeingDefused", "C_PlantedC4"},
     {"m_flC4Blow", "C_PlantedC4"},

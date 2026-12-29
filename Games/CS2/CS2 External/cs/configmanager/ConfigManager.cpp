@@ -126,6 +126,17 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     g_Settings.esp.box3D = config.value("box3D", false);
     g_Settings.esp.visibleCheck = config.value("visibleCheck", false);
 
+    // Auto-Wall ESP
+    g_Settings.esp.wallbangEsp = config.value("wallbangEsp", false);
+    g_Settings.esp.wallbangDamage = config.value("wallbangDamage", false);
+    g_Settings.esp.wallbangIcon = config.value("wallbangIcon", false);
+    g_Settings.esp.wallbangSkeleton = config.value("wallbangSkeleton", false);
+    g_Settings.esp.penIndicator = config.value("penIndicator", false);
+    g_Settings.esp.penIndicatorRadius = config.value("penIndicatorRadius", 16.0f);
+    g_Settings.esp.penIndicatorRange = config.value("penIndicatorRange", 2000.0f);
+    g_Settings.esp.penIndicatorDamage = config.value("penIndicatorDamage", false);
+    g_Settings.esp.penIndicatorIgnoreEnemy = config.value("penIndicatorIgnoreEnemy", false);
+
     // Player Flags
     g_Settings.esp.playerFlags = config.value("playerFlags", false);
     g_Settings.esp.flagScoped = config.value("flagScoped", true);
@@ -168,6 +179,9 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     g_Settings.esp.enemyFovColor = ReadColor3(config, "enemyFovColor", RGBs(1, 0.5f, 0));
     g_Settings.esp.movementPredictionColor = ReadColor3(config, "movementPredictionColor", RGBs(0, 1, 0.5f));
     g_Settings.esp.visibleBoxColor = ReadColor3(config, "visibleBoxColor", RGBs(0, 1, 0));
+    g_Settings.esp.wallbangColor = ReadColor3(config, "wallbangColor", RGBs(1.0f, 0.55f, 0.0f));
+    g_Settings.esp.penWallbangColor = ReadColor3(config, "penWallbangColor", RGBs(0.2f, 1.0f, 0.5f));
+    g_Settings.esp.penBlockedColor = ReadColor3(config, "penBlockedColor", RGBs(1.0f, 0.25f, 0.2f));
 
     // Player Flags color
     g_Settings.esp.playerFlagsColor = ReadColor3(config, "playerFlagsColor", RGBs(1, 1, 1));
@@ -199,6 +213,7 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     g_Settings.esp.colorModeEnemyFov = config.value("colorModeEnemyFov", Static);
     g_Settings.esp.colorModeMovementPrediction = config.value("colorModeMovementPrediction", Static);
     g_Settings.esp.colorModeVisibleBox = config.value("colorModeVisibleBox", Static);
+    g_Settings.esp.colorModeWallbang = config.value("colorModeWallbang", Static);
 
     // ESP Speeds
     g_Settings.esp.speed = config.value("speed", 0.5f);
@@ -224,6 +239,7 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     g_Settings.esp.speedEnemyFov = config.value("speedEnemyFov", 0.5f);
     g_Settings.esp.speedMovementPrediction = config.value("speedMovementPrediction", 0.5f);
     g_Settings.esp.speedVisibleBox = config.value("speedVisibleBox", 0.5f);
+    g_Settings.esp.speedWallbang = config.value("speedWallbang", 0.5f);
 
     // ESP Sizes
     g_Settings.esp.weaponIconSize = config.value("weaponIconSize", 10.0f);
@@ -262,6 +278,9 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     g_Settings.chams.speedOccluded = config.value("chamsSpeedOccluded", 0.5f);
     g_Settings.chams.smoothTransition = config.value("chamsSmoothTransition", true);
     g_Settings.chams.transitionSpeed = config.value("chamsTransitionSpeed", 10.0f);
+    g_Settings.chams.wallbangChams = config.value("chamsWallbangChams", false);
+    g_Settings.chams.wallbangColor = ReadColor3(config, "chamsWallbangColor", RGBs(1.0f, 0.6f, 0.0f));
+    g_Settings.chams.wallbangAlpha = config.value("chamsWallbangAlpha", 0.6f);
 
     // ===== AIMBOT =====
     g_Settings.aimbot.enabled = config.value("AimbotEnabled", false);
@@ -272,6 +291,8 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     g_Settings.aimbot.fovColorSpeed = config.value("fovColorSpeed", 0.5f);
     g_Settings.aimbot.smooth = config.value("AimSmooth", 1.0f);
     g_Settings.aimbot.visibilityCheck = config.value("VisibilityCheck", false);
+    g_Settings.aimbot.autoWall = config.value("AutoWall", false);
+    g_Settings.aimbot.minWallbangDamage = config.value("MinWallbangDamage", 10.0f);
     g_Settings.aimbot.autoFire = config.value("AutoFireEnabled", false);
     g_Settings.aimbot.prediction = config.value("PredictionEnabled", false);
     g_Settings.aimbot.microJitter = config.value("MicroJitterEnabled", false);
@@ -317,6 +338,8 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
 
     // ===== TRIGGERBOT =====
     g_Settings.triggerbot.enabled = config.value("triggerbotEnabled", false);
+    g_Settings.triggerbot.autoWall = config.value("triggerbotAutoWall", false);
+    g_Settings.triggerbot.minWallbangDamage = config.value("triggerbotMinWallbangDamage", 10.0f);
     g_Settings.triggerbot.customDelay = config.value("delay", false);
     g_Settings.triggerbot.delayBefore = config.value("triggerbotDelay", 2.0f);
     g_Settings.triggerbot.delayAfter = config.value("triggerbotDelayBS", 100.0f);
@@ -351,6 +374,8 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     // ===== SEMI-RAGE =====
     g_Settings.semiRage.enabled = config.value("semiRageEnabled", false);
     g_Settings.semiRage.autoStop = config.value("semiRageAutoStop", false);
+    g_Settings.semiRage.autoWall = config.value("semiRageAutoWall", false);
+    g_Settings.semiRage.minWallbangDamage = config.value("semiRageMinWallbangDamage", 10.0f);
     g_Settings.semiRage.autoPeek = config.value("semiRageAutoPeek", false);
     g_Settings.semiRage.autoSensitivity = config.value("semiRageAutoSensitivity", true);
     g_Settings.semiRage.sensitivity = config.value("semiRageSensitivity", 1.0f);
@@ -505,6 +530,7 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     g_Settings.smokeTimer.showDistance = config.value("smokeShowDistance", true);
     g_Settings.smokeTimer.showWorldCircle = config.value("smokeShowCircle", true);
     g_Settings.smokeTimer.showWarning = config.value("smokeShowWarning", true);
+    g_Settings.smokeTimer.showTrajectory = config.value("smokeShowTrajectory", true);
     g_Settings.smokeTimer.scale = config.value("smokeScale", 1.0f);
 
     // ===== HIT SOUND =====
@@ -651,6 +677,17 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     config["box3D"] = g_Settings.esp.box3D;
     config["visibleCheck"] = g_Settings.esp.visibleCheck;
 
+    // Auto-Wall ESP
+    config["wallbangEsp"] = g_Settings.esp.wallbangEsp;
+    config["wallbangDamage"] = g_Settings.esp.wallbangDamage;
+    config["wallbangIcon"] = g_Settings.esp.wallbangIcon;
+    config["wallbangSkeleton"] = g_Settings.esp.wallbangSkeleton;
+    config["penIndicator"] = g_Settings.esp.penIndicator;
+    config["penIndicatorRadius"] = g_Settings.esp.penIndicatorRadius;
+    config["penIndicatorRange"] = g_Settings.esp.penIndicatorRange;
+    config["penIndicatorDamage"] = g_Settings.esp.penIndicatorDamage;
+    config["penIndicatorIgnoreEnemy"] = g_Settings.esp.penIndicatorIgnoreEnemy;
+
     // Player Flags
     config["playerFlags"] = g_Settings.esp.playerFlags;
     config["flagScoped"] = g_Settings.esp.flagScoped;
@@ -696,6 +733,9 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     config["enemyFovColor"] = { g_Settings.esp.enemyFovColor.r, g_Settings.esp.enemyFovColor.g, g_Settings.esp.enemyFovColor.b };
     config["movementPredictionColor"] = { g_Settings.esp.movementPredictionColor.r, g_Settings.esp.movementPredictionColor.g, g_Settings.esp.movementPredictionColor.b };
     config["visibleBoxColor"] = { g_Settings.esp.visibleBoxColor.r, g_Settings.esp.visibleBoxColor.g, g_Settings.esp.visibleBoxColor.b };
+    config["wallbangColor"] = { g_Settings.esp.wallbangColor.r, g_Settings.esp.wallbangColor.g, g_Settings.esp.wallbangColor.b };
+    config["penWallbangColor"] = { g_Settings.esp.penWallbangColor.r, g_Settings.esp.penWallbangColor.g, g_Settings.esp.penWallbangColor.b };
+    config["penBlockedColor"] = { g_Settings.esp.penBlockedColor.r, g_Settings.esp.penBlockedColor.g, g_Settings.esp.penBlockedColor.b };
 
     // ESP Color Modes
     config["colorModeNameEsp"] = g_Settings.esp.colorModeNameEsp;
@@ -720,6 +760,7 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     config["colorModeEnemyFov"] = g_Settings.esp.colorModeEnemyFov;
     config["colorModeMovementPrediction"] = g_Settings.esp.colorModeMovementPrediction;
     config["colorModeVisibleBox"] = g_Settings.esp.colorModeVisibleBox;
+    config["colorModeWallbang"] = g_Settings.esp.colorModeWallbang;
 
     // ESP Speeds
     config["speed"] = g_Settings.esp.speed;
@@ -745,6 +786,7 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     config["speedEnemyFov"] = g_Settings.esp.speedEnemyFov;
     config["speedMovementPrediction"] = g_Settings.esp.speedMovementPrediction;
     config["speedVisibleBox"] = g_Settings.esp.speedVisibleBox;
+    config["speedWallbang"] = g_Settings.esp.speedWallbang;
 
     // ESP Sizes
     config["weaponIconSize"] = g_Settings.esp.weaponIconSize;
@@ -783,6 +825,9 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     config["chamsSpeedOccluded"] = g_Settings.chams.speedOccluded;
     config["chamsSmoothTransition"] = g_Settings.chams.smoothTransition;
     config["chamsTransitionSpeed"] = g_Settings.chams.transitionSpeed;
+    config["chamsWallbangChams"] = g_Settings.chams.wallbangChams;
+    config["chamsWallbangColor"] = { g_Settings.chams.wallbangColor.r, g_Settings.chams.wallbangColor.g, g_Settings.chams.wallbangColor.b };
+    config["chamsWallbangAlpha"] = g_Settings.chams.wallbangAlpha;
 
     // ===== AIMBOT =====
     config["AimbotEnabled"] = g_Settings.aimbot.enabled;
@@ -793,6 +838,8 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     config["fovColorSpeed"] = g_Settings.aimbot.fovColorSpeed;
     config["AimSmooth"] = g_Settings.aimbot.smooth;
     config["VisibilityCheck"] = g_Settings.aimbot.visibilityCheck;
+    config["AutoWall"] = g_Settings.aimbot.autoWall;
+    config["MinWallbangDamage"] = g_Settings.aimbot.minWallbangDamage;
     config["AutoFireEnabled"] = g_Settings.aimbot.autoFire;
     config["PredictionEnabled"] = g_Settings.aimbot.prediction;
     config["MicroJitterEnabled"] = g_Settings.aimbot.microJitter;
@@ -832,6 +879,8 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
 
     // ===== TRIGGERBOT =====
     config["triggerbotEnabled"] = g_Settings.triggerbot.enabled;
+    config["triggerbotAutoWall"] = g_Settings.triggerbot.autoWall;
+    config["triggerbotMinWallbangDamage"] = g_Settings.triggerbot.minWallbangDamage;
     config["delay"] = g_Settings.triggerbot.customDelay;
     config["triggerbotDelay"] = g_Settings.triggerbot.delayBefore;
     config["triggerbotDelayBS"] = g_Settings.triggerbot.delayAfter;
@@ -860,6 +909,8 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     // ===== SEMI-RAGE =====
     config["semiRageEnabled"] = g_Settings.semiRage.enabled;
     config["semiRageAutoStop"] = g_Settings.semiRage.autoStop;
+    config["semiRageAutoWall"] = g_Settings.semiRage.autoWall;
+    config["semiRageMinWallbangDamage"] = g_Settings.semiRage.minWallbangDamage;
     config["semiRageAutoPeek"] = g_Settings.semiRage.autoPeek;
     config["semiRageAutoSensitivity"] = g_Settings.semiRage.autoSensitivity;
     config["semiRageSensitivity"] = g_Settings.semiRage.sensitivity;
@@ -1014,6 +1065,7 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     config["smokeShowDistance"] = g_Settings.smokeTimer.showDistance;
     config["smokeShowCircle"] = g_Settings.smokeTimer.showWorldCircle;
     config["smokeShowWarning"] = g_Settings.smokeTimer.showWarning;
+    config["smokeShowTrajectory"] = g_Settings.smokeTimer.showTrajectory;
     config["smokeScale"] = g_Settings.smokeTimer.scale;
 
     // ===== HIT SOUND =====

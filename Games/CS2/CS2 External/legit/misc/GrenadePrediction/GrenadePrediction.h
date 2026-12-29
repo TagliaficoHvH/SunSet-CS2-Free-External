@@ -19,7 +19,30 @@ enum GrenadeType {
 
 struct GrenadeInfo {
     std::vector<Vector3> path;
+    // Indices into `path` where a real bounce occurred.
+    std::vector<int> bounceIndices;
+    // Predicted detonation point (timed fuse nades) or ignition point
+    // (molotov/inc fire on first surface contact). hasDetonation = false
+    // when no marker applies.
+    Vector3 detonationPos{};
+    float detonationTime = 0.0f; // seconds after release
+    bool hasDetonation = false;
+    // true when the marker is a fire ignition (molotov/inc on walkable
+    // surface); false for timed-fuse boom or air-burst dud.
+    bool detonationIsIgnite = false;
     bool active = false;
     GrenadeType type = GRENADE_NONE;
+
+    // Live diagnostics (temporary): raw inputs + sim summary for on-screen debug.
+    float dbgStrength = 0.0f;
+    float dbgSpeed = 0.0f;
+    Vector3 dbgSpawn{};
+    Vector3 dbgAngles{};
+    Vector3 dbgApex{};
+    Vector3 dbgFirstBounce{};
+    bool dbgHasBounce = false;
+    bool dbgMap = false;
+    int dbgPathSize = 0;
+    int dbgMesh = -1;
     std::mutex mtx;
 };

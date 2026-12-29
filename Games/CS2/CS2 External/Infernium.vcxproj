@@ -196,6 +196,8 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>false</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapFileName>$(OutDir)$(TargetName).map</MapFileName>
       <AdditionalLibraryDirectories>$(ProjectDir)\Themida</AdditionalLibraryDirectories>
       <AdditionalDependencies>d3d11.lib;d3dcompiler.lib;Shell32.lib;winmm.lib;windowsapp.lib;winhttp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
@@ -262,6 +264,8 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Core\Utilities.cpp" />
     <ClCompile Include="Core\Application.cpp" />
+    <ClCompile Include="cs\entity_list.cpp" />
+    <ClCompile Include="cs\game_globals.cpp" />
     <ClCompile Include="cs\memory\memory.cpp" />
     <ClCompile Include="cs\offsets\OffsetUpdater.cpp" />
     <ClCompile Include="cs\render\render.cpp" />
@@ -465,6 +469,9 @@
     <ClInclude Include="cs\bone.hpp" />
     <ClInclude Include="Assets\Icons.h" />
     <ClInclude Include="cs\json.hpp" />
+    <ClInclude Include="cs\entity_list.h" />
+    <ClInclude Include="cs\game_globals.h" />
+    <ClInclude Include="cs\game_utils.h" />
     <ClInclude Include="cs\offsets\offsets.h" />
     <ClInclude Include="cs\gameevents\GameEventManager.h" />
     <ClInclude Include="cs\stb_image.h" />
@@ -500,7 +507,6 @@
     <ClInclude Include="legit\vischeck\vischeck_geometry.h" />
     <ClInclude Include="legit\vischeck\vischeck_parser.h" />
     <ClInclude Include="legit\vischeck\vischeck_manager.h" />
-    <ClInclude Include="legit\misc\AutoAccept\AcceptButtonBytes.h" />
     <ClInclude Include="legit\misc\AutoAccept\AutoAccept.h" />
     <ClInclude Include="legit\misc\FakeAngles\FakeAngles.h" />
     <ClInclude Include="legit\misc\HitSound\hitsounds_data.h" />
@@ -520,6 +526,7 @@
     <ClInclude Include="legit\visuals\SpectatorList\SpectatorList.h" />
     <ClInclude Include="legit\misc\BHop\BHop.h" />
     <ClInclude Include="legit\misc\GrenadePrediction\GrenadePrediction.h" />
+    <ClInclude Include="legit\misc\GrenadePrediction\grenade_sim.h" />
     <ClInclude Include="legit\misc\HitSound\HitSound.h" />
     <ClInclude Include="legit\misc\SmokeTimer\SmokeTimer.h" />
     <ClInclude Include="legit\misc\ViewModel\ViewModel.h" />

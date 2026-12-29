@@ -370,6 +370,10 @@ void DrawCombatPage()
                 g_Settings.aimbot.mode = AimbotModeFromUi(aim_mode);
             }
             ui::Checkbox("Visibility check", &g_Settings.aimbot.visibilityCheck, g_menu_accent);
+            ui::Checkbox("Auto wall", &g_Settings.aimbot.autoWall, g_menu_accent);
+            if (g_Settings.aimbot.autoWall)
+                ui::SliderFloat("Min wallbang dmg", &g_Settings.aimbot.minWallbangDamage,
+                    0.0f, 100.0f, g_menu_accent, "%.0f");
             ui::Checkbox("Auto fire", &g_Settings.aimbot.autoFire, g_menu_accent);
             ui::Checkbox("Prediction", &g_Settings.aimbot.prediction, g_menu_accent);
             ui::Checkbox("Micro-jitter", &g_Settings.aimbot.microJitter, g_menu_accent);
@@ -467,6 +471,10 @@ void DrawCombatPage()
                 g_Settings.triggerbot.key = static_cast<ImGuiKey>(trig_key);
                 g_Settings.triggerbot.mode = TriggerbotModeFromUi(trig_mode);
             }
+            ui::Checkbox("Auto wall", &g_Settings.triggerbot.autoWall, g_menu_accent);
+            if (g_Settings.triggerbot.autoWall)
+                ui::SliderFloat("Min wallbang dmg", &g_Settings.triggerbot.minWallbangDamage,
+                    0.0f, 100.0f, g_menu_accent, "%.0f");
             EndCard(0);
 
             BeginCard("##trigger_timing", "Timing", SidebarIcon::Settings, ImVec2(0.0f, 0.0f));
@@ -620,6 +628,10 @@ void DrawCombatPage()
                 g_Settings.semiRage.mode = SemiRageModeFromUi(semi_mode);
             }
             ui::Checkbox("Auto stop", &g_Settings.semiRage.autoStop, g_menu_accent);
+            ui::Checkbox("Auto wall", &g_Settings.semiRage.autoWall, g_menu_accent);
+            if (g_Settings.semiRage.autoWall)
+                ui::SliderFloat("Min wallbang dmg", &g_Settings.semiRage.minWallbangDamage,
+                    0.0f, 100.0f, g_menu_accent, "%.0f");
             {
                 int peek_key = static_cast<int>(g_Settings.semiRage.peekKey);
                 int peek_mode = KeybindModeToUi(g_Settings.semiRage.peekMode);

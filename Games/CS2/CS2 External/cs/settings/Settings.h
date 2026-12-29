@@ -140,6 +140,22 @@ struct AppSettings {
         bool box3D = false;
         bool visibleCheck = false;
 
+        // ===== AUTO-WALL ESP =====
+        bool wallbangEsp = false;        // master: calcula estado penetrable por enemigo
+        bool wallbangDamage = false;     // texto "~X dmg" estimado
+        bool wallbangIcon = false;       // indicador en esquina del box
+        bool wallbangSkeleton = false;   // skeleton atenuado para penetrables
+        RGBs wallbangColor{ 1.0f, 0.55f, 0.0f };
+        int colorModeWallbang = Static;
+        float speedWallbang = 0.5f;
+        bool penIndicator = false;        // círculo en la mira: estado de penetración
+        float penIndicatorRadius = 16.0f; // tamaño del círculo (px)
+        float penIndicatorRange = 2000.0f;// alcance del rayo (u)
+        RGBs penWallbangColor{ 0.2f, 1.0f, 0.5f };
+        RGBs penBlockedColor{ 1.0f, 0.25f, 0.2f };
+        bool penIndicatorDamage = false;  // "~X dmg" bajo el círculo
+        bool penIndicatorIgnoreEnemy = false; // ON: marca cualquier superficie penetrable; OFF: solo si golpea enemigo
+
         // Player Flags
         bool playerFlags = false;
         bool flagScoped = true;
@@ -260,6 +276,11 @@ struct AppSettings {
         int colorModeOccluded = Static;
         float speedOccluded = 0.5f;
 
+        // Occluded pero alcanzable por penetración (wallbangable)
+        bool wallbangChams = false;
+        RGBs wallbangColor{ 1.0f, 0.6f, 0.0f }; // orange
+        float wallbangAlpha = 0.6f;
+
         bool smoothTransition = true;
         float transitionSpeed = 10.0f;
     } chams;
@@ -272,6 +293,8 @@ struct AppSettings {
         int fovColorMode = Static;
         float fovColorSpeed = 0.5f;
         bool visibilityCheck = false;
+        bool autoWall = false;
+        float minWallbangDamage = 10.0f; // shared gate for all auto-wall features
         bool autoFire = false;
         bool prediction = false;
         bool microJitter = false;
@@ -352,6 +375,8 @@ struct AppSettings {
     // ===== TRIGGERBOT =====
     struct Triggerbot {
         bool enabled = false;
+        bool autoWall = false;
+        float minWallbangDamage = 10.0f;
         bool customDelay = false;
         float delayBefore = 2.0f;
         float delayAfter = 100.0f;
@@ -413,6 +438,8 @@ struct AppSettings {
     struct SemiRage {
         bool         enabled = false;
         bool         autoStop = false;
+        bool         autoWall = false;
+        float        minWallbangDamage = 10.0f;
         bool         autoPeek = false;
         bool         peekActiveState = false;
         bool         peekJustFired = false;
@@ -580,6 +607,7 @@ struct AppSettings {
         bool showDistance = true;
         bool showWorldCircle = true;
         bool showWarning = true;
+        bool showTrajectory = true;
         float scale = 1.0f;
     } smokeTimer;
 

@@ -7,6 +7,8 @@
 #include "../../cs/settings/CheckboxKeybinds.h"
 #include "../../cs/vectors/vector.h"
 #include "../../cs/offsets/offsets.h"
+#include "../../cs/entity_list.h"
+#include "../../cs/game_globals.h"
 #include "../../cs/bone.hpp"
 #include "../vischeck/vischeck_manager.h"
 
@@ -51,8 +53,7 @@ Vector3 PredictTargetPosition(Vector3 targetPos, Vector3 targetVelocity,
 
 Vector3 GetTargetBonePosition(Memory& mem, uintptr_t player_pawn,
     BoneSelection sel, view_matrix_t viewMatrix, const HitboxSelection& hitboxes) {
-    uint64_t gs = mem.Read<uint64_t>(player_pawn + offset::m_pGameSceneNode);
-    uint64_t ba = mem.Read<uint64_t>(gs + offset::m_modelState + 0x80);
+    uint64_t ba = EntityList::GetBoneArray(mem, player_pawn);
     float    cx = g_Settings.screen.width * 0.5f;
     float    cy = g_Settings.screen.height * 0.5f;
 
@@ -167,15 +168,11 @@ uint16_t GetCurrentWeaponIndex(Memory& mem, std::uintptr_t client, uintptr_t loc
     uint32_t activeWeaponHandle = mem.Read<uint32_t>(weaponServices + offset::m_hActiveWeapon);
     if (!activeWeaponHandle || activeWeaponHandle == 0xFFFFFFFF) return 0;
 
-    uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+    uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
     if (!entity_list) return 0;
 
     // Resolver la entidad del arma activa
-    uint32_t weaponIndex = activeWeaponHandle & 0x7FF;
-    uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 0x8 * (weaponIndex >> 9) + 16);
-    if (!listEntry) return 0;
-
-    uintptr_t activeWeapon = mem.Read<uintptr_t>(listEntry + 0x70 * (weaponIndex & 0x1FF));
+    uintptr_t activeWeapon = EntityList::GetEntityFromHandle(mem, entity_list, activeWeaponHandle);
     if (!activeWeapon) return 0;
 
     // Leer el índice de definición del arma
@@ -198,14 +195,10 @@ uintptr_t GetActiveWeaponEntity(Memory& mem, std::uintptr_t client, uintptr_t lo
     uint32_t activeWeaponHandle = mem.Read<uint32_t>(weaponServices + offset::m_hActiveWeapon);
     if (!activeWeaponHandle || activeWeaponHandle == 0xFFFFFFFF) return 0;
 
-    uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+    uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
     if (!entity_list) return 0;
 
-    uint32_t weaponIndex = activeWeaponHandle & 0x7FF;
-    uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 0x8 * (weaponIndex >> 9) + 16);
-    if (!listEntry) return 0;
-
-    return mem.Read<uintptr_t>(listEntry + 0x70 * (weaponIndex & 0x1FF));
+    return EntityList::GetEntityFromHandle(mem, entity_list, activeWeaponHandle);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -227,7 +220,7 @@ void HandleAimbot(Memory& mem, std::uintptr_t client) {
         }
 
         // ── Local player ──────────────────────────────────────────────────────
-        uintptr_t localAddr = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+        uintptr_t localAddr = GameGlobals::GetLocalPawn(mem, client);
         if (!localAddr) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
         if (mem.Read<int>(localAddr + offset::m_iHealth) <= 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue;
@@ -246,39 +239,54 @@ void HandleAimbot(Memory& mem, std::uintptr_t client) {
         HitboxSelection effectiveHitboxes = ab.GetEffectiveHitboxes(currentWeaponId);
         BoneSelection   effectiveBoneSel  = ab.GetEffectiveBoneSelector(currentWeaponId);
 
-        uintptr_t     entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        uintptr_t     entity_list = GameGlobals::GetEntityList(mem, client);
         int           localTeam = mem.Read<int>(localAddr + offset::m_iTeamNum);
-        view_matrix_t viewMatrix = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
+        view_matrix_t viewMatrix = GameGlobals::GetViewMatrix(mem, client);
 
         float     bestDist = FLT_MAX;
         Vector22  bestPoint = {};
         uintptr_t bestPawn = 0;
+        Vector3   bestBonePos = {};
+
+        // Auto-wall fallback: targets only reachable through penetrable
+        // surfaces (hulls mesh) — always lower priority than visible ones.
+        float     bestPenDist = FLT_MAX;
+        Vector22  bestPenPoint = {};
+        uintptr_t bestPenPawn = 0;
+        Vector3   bestPenBonePos = {};
+        const bool autoWall = g_Settings.aimbot.autoWall;
+        const float minWallbangDmg = g_Settings.aimbot.minWallbangDamage;
 
         // ── Entity scan ───────────────────────────────────────────────────────
         for (int i = 1; i <= 64; i++) {
-            uintptr_t entry = mem.Read<uintptr_t>(entity_list + (8 * (i & 0x7FFF) >> 9) + 16);
-            if (!entry) continue;
-            uintptr_t ctrl = mem.Read<uintptr_t>(entry + 0x70 * (i & 0x1FF));
+            uintptr_t ctrl = EntityList::GetEntity(mem, entity_list, i);
             if (!ctrl) continue;
-            uintptr_t ph = mem.Read<uintptr_t>(ctrl + offset::m_hPlayerPawn);
-            if (!ph) continue;
-            uintptr_t le = mem.Read<uintptr_t>(entity_list + 0x8 * ((ph & 0x7FFF) >> 9) + 16);
-            if (!le) continue;
-            uintptr_t pawn = mem.Read<uintptr_t>(le + 0x70 * (ph & 0x1FF));
+            uintptr_t pawn = EntityList::GetPawnFromController(mem, entity_list, ctrl);
             if (!pawn || pawn == localAddr) continue;
 
-            if (mem.Read<uint16_t>(pawn + offset::m_iTeamNum) == (uint16_t)localTeam) continue;
-            if (mem.Read<uint16_t>(pawn + offset::m_iHealth) <= 0)                   continue;
+            if (mem.Read<int>(pawn + offset::m_iTeamNum) == localTeam) continue;
+            if (mem.Read<int>(pawn + offset::m_iHealth) <= 0)                      continue;
 
             Vector3 bone = GetTargetBonePosition(mem, pawn, effectiveBoneSel, viewMatrix, effectiveHitboxes);
             Vector3 finalPos = bone;
+            bool penetrable = false;
 
             if (ab.GetEffectiveVisCheck(currentWeaponId)) {
                 if (VisCheck_HasMap()) {
                     Vector3 lorigin = mem.Read<Vector3>(localAddr + offset::m_vOldOrigin);
                     Vector3 localEye = lorigin + (offset::m_vecViewOffset ? mem.Read<Vector3>(localAddr + offset::m_vecViewOffset) : Vector3(0.0f, 0.0f, 64.0f));
-                    if (!VisCheck_IsVisible(localEye, bone))
-                        continue;
+                    if (!VisCheck_IsVisible(localEye, bone)) {
+                        // Not directly visible: with Auto wall on, check if the
+                        // ray only crosses penetrable prop hulls and does
+                        // enough estimated damage to be worth the shot.
+                        if (!autoWall) continue;
+                        // canAutoWall = positive estimated damage through
+                        // penetrable geo only (0.0f = not wallbangable).
+                        vischeck::VisPenetrationInfo pinfo;
+                        const float penDmg = VisCheck_EstimateHitDamage(currentWeaponId, localEye, bone, &pinfo);
+                        if (penDmg <= 0.0f || penDmg < minWallbangDmg) continue;
+                        penetrable = true;
+                    }
                 } else {
                     if (!mem.Read<bool>(pawn + offset::m_entitySpottedState + offset::m_bSpotted))
                         continue;
@@ -299,12 +307,27 @@ void HandleAimbot(Memory& mem, std::uintptr_t client) {
             if (!scr.IsValid() || scr.z < 0.01f) continue;
 
             float d = sqrtf(powf(scr.x - SCREEN_CENTER.x, 2) + powf(scr.y - SCREEN_CENTER.y, 2));
-            if (d < bestDist && d < currentFov) {
+            if (penetrable) {
+                if (d < bestPenDist && d < currentFov) {
+                    bestPenDist = d; bestPenPoint = { scr.x, scr.y }; bestPenPawn = pawn;
+                    bestPenBonePos = bone;
+                }
+            } else if (d < bestDist && d < currentFov) {
                 bestDist = d; bestPoint = { scr.x, scr.y }; bestPawn = pawn;
+                bestBonePos = bone;
             }
         }
 
-        if (!bestPawn) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); continue; }
+        // No visible target: fall back to the closest wallbang candidate.
+        bool bestIsPenetrable = false;
+        if (!bestPawn && bestPenPawn) {
+            bestPawn = bestPenPawn;
+            bestPoint = bestPenPoint;
+            bestBonePos = bestPenBonePos;
+            bestIsPenetrable = true;
+        }
+
+        if (!bestPawn) { std::this_thread::sleep_for(std::chrono::milliseconds(4)); continue; }
 
         float sf = 1.0f / currentSmooth;
 
@@ -321,29 +344,65 @@ void HandleAimbot(Memory& mem, std::uintptr_t client) {
         move_mouse({ aimX, aimY });
 
         // ── Auto fire (con delays de triggerbot por arma si aplica) ────
+        // Fire gate: isVisible || (autoWall && canAutoWall) on the selected
+        // target — independent of whether Visible Check filtered tracking.
         if (useAutoFire) {
+            bool canFire = false;
+            bool firePenetrable = bestIsPenetrable;
+            if (bestIsPenetrable) {
+                // autoWall + canAutoWall already verified during the scan.
+                canFire = true;
+            } else if (VisCheck_HasMap()) {
+                Vector3 lorigin = mem.Read<Vector3>(localAddr + offset::m_vOldOrigin);
+                Vector3 localEye = lorigin + (offset::m_vecViewOffset
+                    ? mem.Read<Vector3>(localAddr + offset::m_vecViewOffset)
+                    : Vector3(0.0f, 0.0f, 64.0f));
+                if (VisCheck_IsVisible(localEye, bestBonePos)) {
+                    canFire = true;
+                } else if (autoWall) {
+                    const float penDmg = VisCheck_EstimateHitDamage(currentWeaponId,
+                        localEye, bestBonePos, nullptr);
+                    if (penDmg > 0.0f && penDmg >= minWallbangDmg) {
+                        canFire = true;
+                        firePenetrable = true;
+                    }
+                }
+            } else {
+                canFire = mem.Read<bool>(bestPawn + offset::m_entitySpottedState + offset::m_bSpotted);
+            }
+
+            bool onTarget = false;
             int ci = mem.Read<int>(localAddr + offset::m_iIDEntIndex);
             if (ci >= 0) {
-                uintptr_t le = mem.Read<uintptr_t>(entity_list + 0x8 * (ci >> 9) + 0x10);
-                uintptr_t ent = mem.Read<uintptr_t>(le + 0x70 * (ci & 0x1FF));
-                if (ent == bestPawn) {
-                    float delayBefore = g_Settings.triggerbot.delayBefore;
-                    float delayAfter = g_Settings.triggerbot.delayAfter;
-                    auto trigIt = g_Settings.triggerbot.weaponConfigs.find(currentWeaponId);
-                    if (trigIt != g_Settings.triggerbot.weaponConfigs.end() &&
-                        trigIt->second.enabled && trigIt->second.customDelay) {
-                        delayBefore = trigIt->second.delayBefore;
-                        delayAfter = trigIt->second.delayAfter;
-                    }
-
-                    std::this_thread::sleep_for(std::chrono::duration<float, std::milli>(delayBefore));
-                    auto_fire();
-                    std::this_thread::sleep_for(std::chrono::duration<float, std::milli>(delayAfter));
+                uintptr_t ent = EntityList::GetEntity(mem, entity_list, ci);
+                onTarget = (ent == bestPawn);
+            }
+            // Penetrable shots never show up in m_iIDEntIndex — the game's
+            // crosshair trace stops at the penetrable surface. Fire when the
+            // smoothed aim is close enough to the target point instead.
+            if (!onTarget && firePenetrable) {
+                float dx = bestPoint.x - SCREEN_CENTER.x;
+                float dy = bestPoint.y - SCREEN_CENTER.y;
+                onTarget = (dx * dx + dy * dy) < 25.0f; // ~5px
+            }
+            if (canFire && onTarget) {
+                float delayBefore = g_Settings.triggerbot.delayBefore;
+                float delayAfter = g_Settings.triggerbot.delayAfter;
+                auto trigIt = g_Settings.triggerbot.weaponConfigs.find(currentWeaponId);
+                if (trigIt != g_Settings.triggerbot.weaponConfigs.end() &&
+                    trigIt->second.enabled && trigIt->second.customDelay) {
+                    delayBefore = trigIt->second.delayBefore;
+                    delayAfter = trigIt->second.delayAfter;
                 }
+
+                std::this_thread::sleep_for(std::chrono::duration<float, std::milli>(delayBefore));
+                auto_fire();
+                std::this_thread::sleep_for(std::chrono::duration<float, std::milli>(delayAfter));
             }
         }
 
         // ── Descanso del bucle (SIEMPRE) ─────────────────────────────────────
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        // 4ms (~250Hz): still instant for aim, halves the RPM scan rate.
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
 }

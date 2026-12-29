@@ -40,6 +40,10 @@ namespace offset {
     inline std::ptrdiff_t m_flDefuseLength;
     inline std::ptrdiff_t m_flDefuseCountDown;
     inline std::ptrdiff_t m_bBombPlanted;
+    inline std::ptrdiff_t m_pGameRules;
+    inline std::ptrdiff_t m_bBombTicking;
+    inline std::ptrdiff_t m_bBombDefused;
+    inline std::ptrdiff_t m_hBombDefuser;
 
     inline std::ptrdiff_t m_pGameSceneNode;
     inline std::ptrdiff_t m_vecOrigin;

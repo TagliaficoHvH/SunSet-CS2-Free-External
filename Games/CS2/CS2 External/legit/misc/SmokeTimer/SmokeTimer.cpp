@@ -1,9 +1,13 @@
 #include "SmokeTimer.h"
+#include "../../../cs/entity_list.h"
+#include "../../../cs/game_globals.h"
 #include "../../../cs/offsets/offsets.h"
 #include "../../../cs/settings/Settings.h"
 #include "../../../cs/render/render.h"
 #include "../../../cs/vectors/view_matrix.hpp"
 #include "../../../ImGui/imgui.h"
+#include "../../vischeck/vischeck_manager.h"
+#include "../GrenadePrediction/grenade_sim.h"
 
 #include <string>
 #include <vector>
@@ -16,6 +20,7 @@
 #include <cstdio>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 
 enum class GrenadeProjectileType {
     SMOKE = 0,
@@ -36,6 +41,20 @@ struct ActiveTimer {
     bool deployed = true;
     bool detached = false; // entity gone, frozen at last pos, counting down
     int missCount = 0;
+
+    // Fire nades: when the projectile vanishes we don't know yet if it
+    // ignited (inferno entity spawns) or air-burst/duded. awaitingFire
+    // holds the card in a short grace period until an inferno entity is
+    // seen near the last position — otherwise the card is removed.
+    bool awaitingFire = false;
+    float fireGraceStart = 0.0f;
+
+    // Predicted flight path of a live enemy projectile (refreshed ~8Hz).
+    std::vector<Vector3> trajPath;
+    Vector3 trajEnd{};
+    bool trajValid = false;
+    bool trajIgnite = false;
+    std::chrono::steady_clock::time_point trajNextSim{};
 };
 
 // Candidate seen in the entity list but not yet shown.
@@ -51,6 +70,12 @@ struct PendingSpot {
 static std::vector<ActiveTimer> g_timers;
 static std::mutex g_timersMutex;
 static std::unordered_map<uintptr_t, PendingSpot> g_pending;
+
+// Positions of live "inferno" entities from the last entity scan, used to
+// confirm a molotov/incendiary actually ignited before showing burn time.
+static std::vector<Vector3> g_infernoPositions;
+static constexpr float FIRE_CONFIRM_TIMEOUT = 1.5f;
+static constexpr float FIRE_CONFIRM_RADIUS = 280.0f;
 
 static constexpr float DUPLICATE_DISTANCE = 280.0f;
 static constexpr int CONFIRM_HITS = 2;        // scans required before a card appears
@@ -75,12 +100,23 @@ struct DeadMark {
 static std::unordered_map<uintptr_t, DeadMark> g_dead;
 
 static float s_lastGoodTime = 0.0f;
+static std::chrono::steady_clock::time_point s_lastVisUpdate{};
+
+static grenadesim::Type ToSimType(GrenadeProjectileType type)
+{
+    switch (type) {
+    case GrenadeProjectileType::SMOKE:  return grenadesim::Type::SMOKE;
+    case GrenadeProjectileType::FIRE:   return grenadesim::Type::MOLOTOV;
+    case GrenadeProjectileType::HE:     return grenadesim::Type::HE;
+    case GrenadeProjectileType::FLASH:  return grenadesim::Type::FLASH;
+    case GrenadeProjectileType::DECOY:  return grenadesim::Type::DECOY;
+    }
+    return grenadesim::Type::NONE;
+}
 
 static uintptr_t ReadSlotEntity(Memory& mem, uintptr_t entity_list, int slot) {
     if (slot < 0 || !entity_list) return 0;
-    uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((slot & 0x7FFF) >> 9) + 16);
-    if (!listEntry) return 0;
-    return mem.Read<uintptr_t>(listEntry + 0x70 * (slot & 0x1FF));
+    return EntityList::GetEntity(mem, entity_list, slot);
 }
 
 static void MarkDead(uintptr_t entity, const Vector3& pos, bool hasPos, float currentTime) {
@@ -167,14 +203,24 @@ void UpdateSmokeTimers(Memory& mem, std::uintptr_t client) {
             continue;
         }
 
-        uintptr_t entity_list = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        uintptr_t entity_list = GameGlobals::GetEntityList(mem, client);
         if (!entity_list) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             continue;
         }
 
-        uintptr_t globalVars = mem.Read<uintptr_t>(client + offset::dwGlobalVars);
+        uintptr_t globalVars = GameGlobals::GetGlobalVars(mem, client);
         float rawTime = globalVars ? mem.Read<float>(globalVars + 0x30) : 0.0f;
+
+        // Keep the collision map warm so enemy nade trajectories stay accurate
+        // even when the local grenade prediction / vischeck ESP is off.
+        if (g_Settings.smokeTimer.showTrajectory) {
+            auto nowSteady = std::chrono::steady_clock::now();
+            if (nowSteady - s_lastVisUpdate > std::chrono::milliseconds(250)) {
+                s_lastVisUpdate = nowSteady;
+                VisCheck_Update(mem, client);
+            }
+        }
         const float prevGood = s_lastGoodTime;
         float currentTime = rawTime;
         // Clock unreadable: freeze timers instead of killing them with garbage math.
@@ -223,10 +269,13 @@ void UpdateSmokeTimers(Memory& mem, std::uintptr_t client) {
                     else if (timer.type == GrenadeProjectileType::FIRE) {
                         float elapsed = currentTime - timer.spawnTime;
                         if (elapsed >= 0.0f && elapsed < FIRE_IMPACT_WINDOW) {
-                            // Flying projectile -> inferno transition: burn starts here, at this spot.
+                            // Flying projectile -> possible ignition: hold the
+                            // card in awaitingFire until an inferno entity is
+                            // seen nearby, or drop it as an air-burst/dud.
                             timer.detached = true;
                             timer.missCount = 0;
-                            timer.spawnTime = currentTime;
+                            timer.awaitingFire = true;
+                            timer.fireGraceStart = currentTime;
                             timer.remainingTime = duration;
                         }
                         else {
@@ -248,6 +297,87 @@ void UpdateSmokeTimers(Memory& mem, std::uintptr_t client) {
                         timer.detached = true;
                         timer.missCount = 0;
                     }
+                }
+
+                // Fire confirm: an awaitingFire card only becomes a real burn
+                // timer once an inferno entity shows up near the impact spot.
+                // No inferno within the grace window = air-burst / dud -> drop.
+                if (timer.awaitingFire) {
+                    bool ignited = false;
+                    if (timer.origin.IsValid()) {
+                        for (const Vector3& ip : g_infernoPositions) {
+                            if (ip.DistTo(timer.origin) < FIRE_CONFIRM_RADIUS) {
+                                ignited = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (ignited) {
+                        timer.awaitingFire = false;
+                        timer.spawnTime = currentTime;
+                        timer.remainingTime = duration;
+                    }
+                    else if ((currentTime - timer.fireGraceStart) > FIRE_CONFIRM_TIMEOUT) {
+                        MarkDead(timer.entity, timer.origin, true, currentTime);
+                        it = g_timers.erase(it);
+                        continue;
+                    }
+                }
+
+                // Enemy nade trajectory: re-simulate the flight path while the
+                // projectile is alive and actually moving through the air.
+                if (!timer.detached && timer.missCount == 0 && timer.entity != 0) {
+                    auto simNow = std::chrono::steady_clock::now();
+                    if (simNow >= timer.trajNextSim) {
+                        // 250ms refresh: each sim is ~190 raycasts; on big
+                        // maps (cache/inferno) 8Hz per projectile hurt FPS.
+                        timer.trajNextSim = simNow + std::chrono::milliseconds(250);
+                        Vector3 vel = mem.Read<Vector3>(timer.entity + offset::m_vecVelocity);
+                        if (grenadesim::VecLen(vel) > 50.0f) {
+                            Vector3 start = timer.origin + Vector3(0.0f, 0.0f, 4.0f);
+                            unsigned long long skipMeshes =
+                                grenadesim::ProjectileSkipMaskForMap(VisCheck_GetCurrentMap());
+                            float clipEdge =
+                                grenadesim::ProjectileClipEdgeForMap(VisCheck_GetCurrentMap());
+                            // The nade has already been flying since it was
+                            // thrown (~spawnTime): only the REMAINING fuse
+                            // counts, so the predicted line ends where the
+                            // projectile will actually detonate.
+                            auto simType = ToSimType(timer.type);
+                            float fuseOverride = -1.0f;
+                            if (grenadesim::IsTimedFuse(simType)) {
+                                fuseOverride = grenadesim::FUSE_HE_FLASH_DECOY -
+                                    (currentTime - timer.spawnTime);
+                            }
+                            else if (grenadesim::IsFire(simType)) {
+                                fuseOverride = grenadesim::FIRE_AIR_FUSE -
+                                    (currentTime - timer.spawnTime);
+                            }
+                            // -1 = smoke (no fuse); anything else clamps to a
+                            // minimal stub when the nade is already overdue.
+                            if (fuseOverride != -1.0f)
+                                fuseOverride = (std::max)(fuseOverride, 0.05f);
+
+                            auto res = grenadesim::Simulate(start, vel, simType,
+                                VisCheck_HasMap(), timer.origin.z - 200.0f,
+                                skipMeshes, clipEdge, fuseOverride);
+                            // Compute the end point BEFORE moving res.path —
+                            // back() on a moved-from vector reads nullptr-12.
+                            Vector3 trajEnd = res.hasDetonation ? res.detonationPos
+                                : (res.path.empty() ? start : res.path.back());
+                            timer.trajPath = std::move(res.path);
+                            timer.trajEnd = trajEnd;
+                            timer.trajIgnite = res.detonationIsIgnite;
+                            timer.trajValid = !timer.trajPath.empty();
+                        }
+                        else {
+                            timer.trajValid = false;
+                            timer.trajPath.clear();
+                        }
+                    }
+                }
+                else {
+                    timer.trajValid = false;
                 }
 
                 // Smoke deploy watch (only while the entity is confirmed alive).
@@ -319,22 +449,39 @@ void UpdateSmokeTimers(Memory& mem, std::uintptr_t client) {
 
             struct Promotion { uintptr_t entity; PendingSpot spot; };
             std::vector<Promotion> toPromote;
+            toPromote.reserve(32); // bounded by entity count; avoids realloc churn
             std::unordered_set<uintptr_t> visited;
+            g_infernoPositions.clear();
+
+            // Class names are stable per entity: cache them keyed by the
+            // entity's info pointer so the 960-slot scan doesn't pay 2 extra
+            // RPM calls (typePtr + 128B name) for every entity every 40ms.
+            // A recycled slot shows up as a different infoPtr -> re-read.
+            struct ClassCacheEntry { uintptr_t infoPtr = 0; char name[64] = {}; };
+            static std::unordered_map<uintptr_t, ClassCacheEntry> g_classCache;
 
             for (int i = 64; i < 1024; ++i) {
-                uintptr_t listEntry = mem.Read<uintptr_t>(entity_list + 8LL * ((i & 0x7FFF) >> 9) + 16);
-                if (!listEntry) continue;
-
-                uintptr_t entity = mem.Read<uintptr_t>(listEntry + 0x70 * (i & 0x1FF));
+                uintptr_t entity = EntityList::GetEntity(mem, entity_list, i);
                 if (!entity || blocked.count(entity)) continue;
 
                 uintptr_t infoPtr = mem.Read<uintptr_t>(entity + 0x10);
                 if (!infoPtr) continue;
-                uintptr_t typePtr = mem.Read<uintptr_t>(infoPtr + 0x20);
-                if (!typePtr) continue;
 
                 char className[128] = {};
-                mem.ReadArray(typePtr, className, sizeof(className) - 1);
+                auto cit = g_classCache.find(entity);
+                if (cit != g_classCache.end() && cit->second.infoPtr == infoPtr) {
+                    snprintf(className, sizeof(className), "%s", cit->second.name);
+                }
+                else {
+                    uintptr_t typePtr = mem.Read<uintptr_t>(infoPtr + 0x20);
+                    if (!typePtr) continue;
+                    mem.ReadArray(typePtr, className, sizeof(className) - 1);
+                    ClassCacheEntry e{};
+                    e.infoPtr = infoPtr;
+                    snprintf(e.name, sizeof(e.name), "%s", className);
+                    if (g_classCache.size() > 2048) g_classCache.clear();
+                    g_classCache[entity] = e;
+                }
 
                 GrenadeProjectileType projType{};
                 bool isValidType = false;
@@ -362,6 +509,14 @@ void UpdateSmokeTimers(Memory& mem, std::uintptr_t client) {
                     isValidType = g_Settings.smokeTimer.showDecoy;
                 }
 
+                // Live fire volume: record its position so awaitingFire
+                // timers can confirm a molotov/incendiary actually ignited.
+                if (strcmp(className, "inferno") == 0) {
+                    Vector3 ipos{};
+                    if (ReadEntityPosition(mem, entity, ipos))
+                        g_infernoPositions.push_back(ipos);
+                }
+
                 if (!isValidType) continue;
 
                 Vector3 pos{};
@@ -386,8 +541,12 @@ void UpdateSmokeTimers(Memory& mem, std::uintptr_t client) {
                     pit->second.slot = i;
                     pit->second.type = projType;
                     if (hasPos) pit->second.pos = pos;
-                    if (pit->second.hits >= CONFIRM_HITS)
-                        toPromote.push_back(Promotion{ entity, pit->second });
+                    if (pit->second.hits >= CONFIRM_HITS) {
+                        // Copy before push_back: keeps the spot valid even if
+                        // the map rehashes while the vector reallocates.
+                        PendingSpot spotCopy = pit->second;
+                        toPromote.push_back(Promotion{ entity, spotCopy });
+                    }
                 }
             }
 
@@ -509,13 +668,13 @@ void RenderSmokeTimers(Memory& mem, std::uintptr_t client) {
     if (!g_Settings.smokeTimer.enabled || !g_Settings.smokeTimer.showTimer)
         return;
 
-    view_matrix_t viewMatrix = mem.Read<view_matrix_t>(client + offset::dwViewMatrix);
+    view_matrix_t viewMatrix = GameGlobals::GetViewMatrix(mem, client);
 
     // Local origin for distance readout
     Vector3 localOrigin{};
     bool hasLocal = false;
     {
-        uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+        uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
         if (localPawn) {
             Vector3 o = mem.Read<Vector3>(localPawn + offset::m_vOldOrigin);
             if (o.IsValid()) { localOrigin = o; hasLocal = true; }
@@ -564,6 +723,32 @@ void RenderSmokeTimers(Memory& mem, std::uintptr_t client) {
         float fade = 1.0f;
         if (timer.type != GrenadeProjectileType::SMOKE && timer.deployed && timer.remainingTime < 0.5f)
             fade = (std::max)(0.0f, timer.remainingTime / 0.5f);
+
+        // ---- Enemy trajectory: predicted flight path + end marker ----
+        if (g_Settings.smokeTimer.showTrajectory && timer.trajValid && !timer.trajPath.empty()) {
+            const ImU32 trajCol = ToColA(base, static_cast<int>(130.0f * fade));
+            ImVec2 prevPt(0.0f, 0.0f);
+            bool hasPrev = false;
+            for (const Vector3& wp : timer.trajPath) {
+                Vector3 sp = wp.WTS(viewMatrix);
+                if (sp.z < 0.01f || !sp.IsValid()) { hasPrev = false; continue; }
+                ImVec2 cur(static_cast<float>(sp.x), static_cast<float>(sp.y));
+                if (hasPrev) draw->AddLine(prevPt, cur, trajCol, 1.75f);
+                prevPt = cur;
+                hasPrev = true;
+            }
+            Vector3 endSp = timer.trajEnd.WTS(viewMatrix);
+            if (endSp.z >= 0.01f && endSp.IsValid()) {
+                ImVec2 ec(static_cast<float>(endSp.x), static_cast<float>(endSp.y));
+                draw->AddCircle(ec, 5.0f * uiScale, trajCol, 20, 1.5f);
+                draw->AddCircleFilled(ec, 2.0f * uiScale, trajCol);
+                const char* endLabel = timer.trajIgnite ? "IGNITE"
+                    : grenadesim::IsTimedFuse(ToSimType(timer.type)) ? "BOOM" : "LAND";
+                ImVec2 tsz = ImGui::CalcTextSize(endLabel);
+                ShadowText(draw, ImVec2(ec.x - tsz.x * 0.5f, ec.y + 7.0f * uiScale),
+                    ToColA(base, static_cast<int>(235.0f * fade)), endLabel);
+            }
+        }
 
         // ---- Time / status text ----
         char timeBuf[32];

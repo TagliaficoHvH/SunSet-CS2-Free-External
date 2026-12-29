@@ -3,6 +3,8 @@
 #include "../../../cs/settings/Settings.h"
 #include "../../../cs/settings/CheckboxKeybinds.h"
 #include "../../../cs/offsets/offsets.h"
+#include "../../../cs/entity_list.h"
+#include "../../../cs/game_globals.h"
 #include "../../../Core/AppState.h"
 #include "../../../cs/vectors/vector.h"
 
@@ -36,7 +38,7 @@ void HandleAutoZeus(Memory& mem, std::uintptr_t client) {
             continue;
         }
 
-        uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
+        uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
         if (!localPawn) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
@@ -55,7 +57,7 @@ void HandleAutoZeus(Memory& mem, std::uintptr_t client) {
             continue;
         }
 
-        uintptr_t entityList = mem.Read<uintptr_t>(client + offset::dwEntityList);
+        uintptr_t entityList = GameGlobals::GetEntityList(mem, client);
         if (!entityList) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
@@ -71,13 +73,7 @@ void HandleAutoZeus(Memory& mem, std::uintptr_t client) {
             continue;
         }
 
-        uintptr_t listEntry = mem.Read<uintptr_t>(entityList + 0x8 * (crosshairId >> 9) + 0x10);
-        if (!listEntry) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            continue;
-        }
-
-        uintptr_t targetEntity = mem.Read<uintptr_t>(listEntry + 0x70 * (crosshairId & 0x1FF));
+        uintptr_t targetEntity = EntityList::GetEntity(mem, entityList, crosshairId);
         if (!targetEntity) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
             continue;

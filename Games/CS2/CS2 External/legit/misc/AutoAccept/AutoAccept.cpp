@@ -1,5 +1,5 @@
 #include "AutoAccept.h"
-#include "../../../cs/offsets/offsets.h"
+#include "../../../cs/game_utils.h"
 #include "../../../Core/AppState.h"
 
 #include <Windows.h>
@@ -9,9 +9,6 @@
 #include <chrono>
 #include <cmath>
 #include <algorithm>
-
-// Global in-game state flag visible across other features
-bool g_inGame = false;
 
 // Stop flag for graceful shutdown
 static std::atomic<bool> g_stopAutoAccept{ false };
@@ -34,18 +31,9 @@ namespace
     {
         try
         {
-            if (offset::dwLocalPlayerPawn == 0)
-                return false;
-
-            uintptr_t localPawn = mem.Read<uintptr_t>(client + offset::dwLocalPlayerPawn);
-            if (!localPawn)
-                return false;
-
-            int team = mem.Read<int>(localPawn + offset::m_iTeamNum);
-            int health = mem.Read<int>(localPawn + offset::m_iHealth);
-
-            // Valid team (2 = T, 3 = CT) and alive
-            return (team == 2 || team == 3) && (health > 0 && health <= 100);
+            // Team T/CT + alive. Health can exceed 100 in DM-style modes,
+            // so we only require > 0.
+            return GameUtils::IsLocalPlayerInGame(mem, client);
         }
         catch (...)
         {
@@ -110,6 +98,7 @@ namespace
         return false;
     }
 
+
     // Performs mouse click and posts window messages
     static void ClickAcceptButton(int clickX, int clickY)
     {
@@ -137,8 +126,8 @@ namespace
             }
         };
 
-        // 3 quick pulses with micro-jitter to ensure CS2 UI registers the click
-        for (int attempt = 0; attempt < 3; ++attempt)
+        // 2 quick pulses with micro-jitter to ensure CS2 UI registers the click
+        for (int attempt = 0; attempt < 2; ++attempt)
         {
             int jitterX = clickX + (attempt == 0 ? 0 : (attempt == 1 ? 2 : -2));
             int jitterY = clickY;
@@ -270,25 +259,27 @@ namespace
         const int bboxW = (maxX >= minX) ? (maxX - minX + 1) : 0;
         const int bboxH = (maxY >= minY) ? (maxY - minY + 1) : 0;
 
-        // Button geometry validation: button must have solid green area and rectangular aspect
-        if (greenPixelCount >= kMinGreenPixels && bboxW >= kMinButtonWidth && bboxH >= kMinButtonHeight)
-        {
-            int clickX = roiLeft + (minX + maxX) / 2;
-            int clickY = roiTop + (minY + maxY) / 2;
-            ClickAcceptButton(clickX, clickY);
-            return true;
+        // Green ACCEPT cluster found (solid area + rectangular aspect).
+        bool greenValid = greenPixelCount >= kMinGreenPixels &&
+                          bboxW >= kMinButtonWidth && bboxH >= kMinButtonHeight;
+
+        // Fallback centroid check if the button is slightly fragmented.
+        bool greenCentroid = !greenValid && greenPixelCount >= (kMinGreenPixels * 2);
+
+        if (!greenValid && !greenCentroid)
+            return false;
+
+        int clickX, clickY;
+        if (greenValid) {
+            clickX = roiLeft + (minX + maxX) / 2;
+            clickY = roiTop + (minY + maxY) / 2;
+        } else {
+            clickX = roiLeft + static_cast<int>(sumX / greenPixelCount);
+            clickY = roiTop + static_cast<int>(sumY / greenPixelCount);
         }
 
-        // Fallback check using centroid if button is slightly fragmented
-        if (greenPixelCount >= (kMinGreenPixels * 2))
-        {
-            int clickX = roiLeft + static_cast<int>(sumX / greenPixelCount);
-            int clickY = roiTop + static_cast<int>(sumY / greenPixelCount);
-            ClickAcceptButton(clickX, clickY);
-            return true;
-        }
-
-        return false;
+        ClickAcceptButton(clickX, clickY);
+        return true;
     }
 }
 
@@ -300,14 +291,12 @@ void AutoAcceptMatchByQueue(Memory& mem, std::uintptr_t client)
         // Only run if AutoAccept toggle is enabled in settings
         if (!g_Settings.misc.autoAccept)
         {
-            g_inGame = false;
             std::this_thread::sleep_for(std::chrono::milliseconds(1500));
             continue;
         }
 
         // Check if currently inside an active game
         bool inGame = ReadInGame(mem, client);
-        g_inGame = inGame;
 
         if (inGame)
         {

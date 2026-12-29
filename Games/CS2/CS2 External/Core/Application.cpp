@@ -236,37 +236,13 @@ bool WriteLoaderStartupConfirmation() {
 // ============================================================================
 
 void ShowCrashReason(const wchar_t* reason) {
-#ifdef _DEBUG
     if (!reason) return;
-    FILE* f = nullptr;
-    if (_wfopen_s(&f, L"crash_reason.txt", L"a, ccs=UTF-8") == 0 && f) {
-        fwprintf(f, L"[%llu] %s\n", (unsigned long long)time(nullptr), reason);
-        fclose(f);
-    }
+#ifdef _DEBUG
     MessageBoxW(nullptr, reason, L"SunSet Crash", MB_OK | MB_ICONERROR);
-#else
-    // Production / Release: Never create files or display messages
-    (void)reason;
-    DeleteFileW(L"crash_reason.txt");
 #endif
 }
 
-static LONG WINAPI CrashExceptionFilter(EXCEPTION_POINTERS* exceptionInfo) {
-#ifdef _DEBUG
-    wchar_t message[512] = {};
-    DWORD code = exceptionInfo && exceptionInfo->ExceptionRecord
-        ? exceptionInfo->ExceptionRecord->ExceptionCode
-        : 0;
-    void* address = exceptionInfo && exceptionInfo->ExceptionRecord
-        ? exceptionInfo->ExceptionRecord->ExceptionAddress
-        : nullptr;
-
-    swprintf_s(message,
-        L"Unhandled exception closed the external.\n\nCode: 0x%08X\nAddress: 0x%p",
-        code, address);
-
-    ShowCrashReason(message);
-#endif
+static LONG WINAPI CrashExceptionFilter(EXCEPTION_POINTERS*) {
     ExitProcess(0);
     return EXCEPTION_EXECUTE_HANDLER;
 }
@@ -274,9 +250,6 @@ static LONG WINAPI CrashExceptionFilter(EXCEPTION_POINTERS* exceptionInfo) {
 void InstallCrashReasonHandlers() {
     SetUnhandledExceptionFilter(CrashExceptionFilter);
     std::set_terminate([]() {
-#ifdef _DEBUG
-        ShowCrashReason(L"std::terminate closed the external. This usually means an uncaught C++ exception or fatal runtime error.");
-#endif
         ExitProcess(0);
     });
 }

@@ -73,6 +73,10 @@ namespace offset {
         if (data.count("m_flDefuseLength")) m_flDefuseLength = hexToPtrdiff(data.at("m_flDefuseLength"));
         if (data.count("m_flDefuseCountDown")) m_flDefuseCountDown = hexToPtrdiff(data.at("m_flDefuseCountDown"));
         if (data.count("m_bBombPlanted")) m_bBombPlanted = hexToPtrdiff(data.at("m_bBombPlanted"));
+        if (data.count("m_pGameRules")) m_pGameRules = hexToPtrdiff(data.at("m_pGameRules"));
+        if (data.count("m_bBombTicking")) m_bBombTicking = hexToPtrdiff(data.at("m_bBombTicking"));
+        if (data.count("m_bBombDefused")) m_bBombDefused = hexToPtrdiff(data.at("m_bBombDefused"));
+        if (data.count("m_hBombDefuser")) m_hBombDefuser = hexToPtrdiff(data.at("m_hBombDefuser"));
 
         // Offsets de servicios
         if (data.count("m_pInGameMoneyServices")) m_pInGameMoneyServices = hexToPtrdiff(data.at("m_pInGameMoneyServices"));

@@ -98,10 +98,22 @@ struct AABB {
 
 struct TriangleCombined {
     Vector3 v0, v1, v2;
+    // Source mesh index (set when flattening all meshes into the unified
+    // BVH) and the squared longest edge — precomputed once at load so the
+    // raycast's edge-filter doesn't recompute edge lengths per candidate.
+    int mesh = -1;
+    float maxEdgeSq = 0.0f;
 
     TriangleCombined() = default;
     TriangleCombined(const Vector3& v0_, const Vector3& v1_, const Vector3& v2_)
         : v0(v0_), v1(v1_), v2(v2_) {
+    }
+
+    void ComputeMaxEdgeSq() {
+        Vector3 e1 = v1 - v0;
+        Vector3 e2 = v2 - v1;
+        Vector3 e3 = v0 - v2;
+        maxEdgeSq = (std::max)({ e1.dot(e1), e2.dot(e2), e3.dot(e3) });
     }
 
     AABB ComputeAABB() const {
