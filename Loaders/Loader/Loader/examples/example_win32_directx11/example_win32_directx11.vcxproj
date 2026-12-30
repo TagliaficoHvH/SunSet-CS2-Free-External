@@ -103,8 +103,6 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <OutDir>..\..\..\Build\</OutDir>
     <IntDir>.\Trash\</IntDir>
-    <TargetName>SunSetLoader.input</TargetName>
-    <LocalDebuggerCommand>$(OutDir)SunSetLoader.protected.exe</LocalDebuggerCommand>
     <EmbedManifest>true</EmbedManifest>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='No Protection|x64'">
@@ -118,7 +116,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
-      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\protection;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -139,7 +137,7 @@
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
-      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\protection;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <BufferSecurityCheck>false</BufferSecurityCheck>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <LanguageStandard>stdcpplatest</LanguageStandard>
@@ -153,15 +151,12 @@
       <GenerateMapFile>true</GenerateMapFile>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalDependencies>d3d11.lib;d3dcompiler.lib;dxgi.lib;dwmapi.lib;freetype.lib;VMProtectSDK64.lib;wldap32.lib;Advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(DXSDK_DIR)/Lib/x64;$(ProjectDir);$(ProjectDir)src;..\..\..\..\..\Packers\VMProtect\Lib\Windows;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>d3d11.lib;d3dcompiler.lib;dxgi.lib;dwmapi.lib;freetype.lib;wldap32.lib;Advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(DXSDK_DIR)/Lib/x64;$(ProjectDir);$(ProjectDir)src;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <AdditionalOptions>/OPT:REF /OPT:ICF /RELEASE /INCREMENTAL:NO %(AdditionalOptions)</AdditionalOptions>
       <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
     </Link>
-    <PostBuildEvent>
-      <Command>"$(ProjectDir)..\..\..\..\..\Packers\VMProtect\VMProtect_Con.exe" "$(ProjectDir)SunSetLoader.exe.vmp"</Command>
-    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='No Protection|x64'">
     <ClCompile>
@@ -169,7 +164,7 @@
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
-      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\protection;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)src\imgui\animation;$(ProjectDir)src\animation;$(ProjectDir)src\animation\linear;$(ProjectDir)vendor\range-v3\include;$(ProjectDir)src\imgui;$(ProjectDir)src;$(ProjectDir)src\network;$(ProjectDir)imgui;$(ProjectDir)vendor\freetype\include;$(ProjectDir);..\..;..\..\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <BufferSecurityCheck>false</BufferSecurityCheck>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <LanguageStandard>stdcpplatest</LanguageStandard>
@@ -184,7 +179,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <AdditionalDependencies>d3d11.lib;d3dcompiler.lib;dxgi.lib;dwmapi.lib;freetype.lib;wldap32.lib;Advapi32.lib;winmm.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(DXSDK_DIR)/Lib/x64;$(ProjectDir);$(ProjectDir)src;..\..\..\..\..\Packers\VMProtect\Lib\Windows;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(DXSDK_DIR)/Lib/x64;$(ProjectDir);$(ProjectDir)src;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <SubSystem>Windows</SubSystem>
       <AdditionalOptions>/PDBALTPATH:%_PDB% /OPT:REF /OPT:ICF /RELEASE /INCREMENTAL:NO %(AdditionalOptions)</AdditionalOptions>
       <UACExecutionLevel>RequireAdministrator</UACExecutionLevel>
@@ -318,9 +313,6 @@
     <ClCompile Include="src\widgets\smooth_color_picker.cpp" />
     <ClCompile Include="src\widgets\smooth_colored_button.cpp" />
     <ClCompile Include="src\widgets\text_with_description.cpp" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(Configuration)'!='No Protection'">
-    <Library Include="VMProtectSDK64.lib" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="resources.rc" />

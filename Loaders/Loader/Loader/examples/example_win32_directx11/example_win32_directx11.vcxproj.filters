@@ -58,9 +58,6 @@
     <Filter Include="Protection\Permissions">
       <UniqueIdentifier>{1ce68649-c2bf-494b-be71-5cefc3e56c42}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Protection\VMProtect">
-      <UniqueIdentifier>{cb121f76-8ad8-442d-bb1a-1de745c664da}</UniqueIdentifier>
-    </Filter>
     <Filter Include="UI">
       <UniqueIdentifier>{0fe3d23a-252d-484f-97b4-0dae885b79fd}</UniqueIdentifier>
     </Filter>
@@ -151,8 +148,6 @@
       <Filter>UI\Rendering</Filter>
     </ClInclude>
       <Filter>Network &amp; API\Helpers</Filter>
-    </ClInclude>
-      <Filter>Protection\VMProtect</Filter>
     </ClInclude>
       <Filter>Network &amp; API\HTTP</Filter>
     </ClInclude>
@@ -628,9 +623,6 @@
     </Library>
     <Library Include="">
       <Filter>Entry &amp; Resources</Filter>
-    </Library>
-    <Library Include="VMProtectSDK64.lib">
-      <Filter>Protection\VMProtect</Filter>
     </Library>
     <Library Include="">
       <Filter>Entry &amp; Resources</Filter>
