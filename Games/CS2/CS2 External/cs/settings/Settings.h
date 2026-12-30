@@ -289,6 +289,7 @@ struct AppSettings {
     struct Aimbot {
         bool enabled = false;
 		bool drawFov = false;
+		bool drawFovOnlyWhenActive = false;
         RGBs fovColor = RGBs(1.0f, 1.0f, 1.0f);
         int fovColorMode = Static;
         float fovColorSpeed = 0.5f;

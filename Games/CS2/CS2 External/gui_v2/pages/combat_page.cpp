@@ -385,6 +385,8 @@ void DrawCombatPage()
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
             BeginCard("##aimbot_fov", "FOV Circle", SidebarIcon::Visuals, ImVec2(0.0f, 0.0f));
             ui::Checkbox("Draw FOV", &g_Settings.aimbot.drawFov, g_menu_accent);
+            if (g_Settings.aimbot.drawFov)
+                ui::Checkbox("Only when aimbot is active", &g_Settings.aimbot.drawFovOnlyWhenActive, g_menu_accent);
             ColorPickerRGB("Color", g_Settings.aimbot.fovColor, g_menu_accent);
             ui::Combo("Color mode", &g_Settings.aimbot.fovColorMode, ColorModeItems, IM_ARRAYSIZE(ColorModeItems), g_menu_accent);
             ui::SliderFloat("Color speed", &g_Settings.aimbot.fovColorSpeed, 0.1f, 5.0f, g_menu_accent, "%.1f");

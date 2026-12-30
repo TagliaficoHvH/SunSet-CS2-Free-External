@@ -285,6 +285,7 @@ void ConfigManager::LoadConfig(const std::string& filePath) {
     // ===== AIMBOT =====
     g_Settings.aimbot.enabled = config.value("AimbotEnabled", false);
     g_Settings.aimbot.drawFov = config.value("drawFov", false);
+    g_Settings.aimbot.drawFovOnlyWhenActive = config.value("drawFovOnlyWhenActive", false);
     g_Settings.aimbot.fov = config.value("aimbotFov", 30.0f);
     g_Settings.aimbot.fovColor = ReadColor3(config, "fovColor", RGBs(1, 1, 1));
     g_Settings.aimbot.fovColorMode = config.value("fovColorMode", Static);
@@ -832,6 +833,7 @@ void ConfigManager::SaveConfig(const std::string& filePath) {
     // ===== AIMBOT =====
     config["AimbotEnabled"] = g_Settings.aimbot.enabled;
     config["drawFov"] = g_Settings.aimbot.drawFov;
+    config["drawFovOnlyWhenActive"] = g_Settings.aimbot.drawFovOnlyWhenActive;
     config["aimbotFov"] = g_Settings.aimbot.fov;
     config["fovColor"] = { g_Settings.aimbot.fovColor.r, g_Settings.aimbot.fovColor.g, g_Settings.aimbot.fovColor.b };
     config["fovColorMode"] = g_Settings.aimbot.fovColorMode;

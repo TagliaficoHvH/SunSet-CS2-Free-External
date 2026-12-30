@@ -238,6 +238,11 @@ namespace Overlay {
         if (!g_Settings.aimbot.drawFov || !g_Settings.aimbot.enabled || IsCheckboxFeatureActive("Semi-Rage"))
             return;
 
+        // Optional: solo dibujar el circulo mientras el aimbot este activo
+        // (tecla mantenida en Hold, toggle on, o Always).
+        if (g_Settings.aimbot.drawFovOnlyWhenActive && !IsCheckboxFeatureActive("Aimbot"))
+            return;
+
         float fovRadius = g_Settings.aimbot.fov;
         if (client && offset::dwLocalPlayerPawn) {
             uintptr_t localPawn = GameGlobals::GetLocalPawn(mem, client);
